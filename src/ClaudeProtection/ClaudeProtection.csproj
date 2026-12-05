@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{CB7CA65F-166C-4269-8845-A5A0EF32A4A2}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>ClaudeProtection</RootNamespace>
+    <AssemblyName>ClaudeProtection</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <_EnableDefaultWindowsPlatform>false</_EnableDefaultWindowsPlatform>
+    <TargetPlatformDisplayName>Windows</TargetPlatformDisplayName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\ProtectionOff.ico</ApplicationIcon>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <Prefer32Bit>false</Prefer32Bit>
+    <CodePage>65001</CodePage>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="ProtectorUi.cs" />
+    <Compile Include="ProtectionIcons.cs" />
+    <Compile Include="ProtectorDashboard.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="ProtectorProxyStatus.cs" />
+    <Compile Include="ProtectorProcesses.cs" />
+    <Compile Include="ProtectorQuicRules.cs" />
+    <Compile Include="ProtectorDialogs.cs" />
+    <Compile Include="ConnectionSettings.cs" />
+    <Compile Include="RouteIpMeasure.cs" />
+    <Compile Include="BrowserPolicyStore.cs" />
+    <EmbeddedResource Include="Assets\ClaudeProtectionPortable-worker.cjs">
+      <LogicalName>Worker</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\RouteIpProbe.cjs">
+      <LogicalName>RouteIpProbe</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\ProtectionOn.ico">
+      <LogicalName>ProtectionOn</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\ProtectionOff.ico">
+      <LogicalName>ProtectionOff</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

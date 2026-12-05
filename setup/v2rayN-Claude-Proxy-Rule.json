@@ -1,0 +1,15 @@
+[
+  {
+    "remarks": "Claude only through proxy",
+    "outboundTag": "proxy",
+    "enabled": true,
+    "domain": [
+      "domain:claude.ai",
+      "domain:claude.com",
+      "domain:anthropic.com",
+      "domain:claudeusercontent.com",
+      "domain:cluade.ir",
+      "domain:claude.ir"
+    ]
+  }
+]
