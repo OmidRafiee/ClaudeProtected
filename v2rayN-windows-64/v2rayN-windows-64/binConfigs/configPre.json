@@ -1,0 +1,537 @@
+{
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "server": "10.1.8.11",
+        "type": "udp",
+        "tag": "mofid-primary",
+        "bind_interface": "Ethernet 3"
+      },
+      {
+        "server": "10.1.8.12",
+        "type": "udp",
+        "tag": "mofid-secondary",
+        "bind_interface": "Ethernet 3"
+      },
+      {
+        "server": "1.1.1.1",
+        "type": "udp",
+        "tag": "remote",
+        "detour": "proxy"
+      },
+      {
+        "address": "rcode://success",
+        "tag": "block"
+      },
+      {
+        "server": "10.1.8.11",
+        "type": "udp",
+        "tag": "local_local"
+      }
+    ],
+    "rules": [
+      {
+        "server": "remote",
+        "domain_suffix": [
+          "claude.ai",
+          "claude.com",
+          "anthropic.com",
+          "claudeusercontent.com",
+          "cluade.ir",
+          "claude.ir"
+        ]
+      },
+      {
+        "server": "mofid-secondary",
+        "domain_suffix": [
+          "emofid.com",
+          "mofid.dev",
+          "mofid.app",
+          "mofid.dc",
+          "mofidonline.com",
+          "easytrader.ir",
+          "mfid.ir"
+        ],
+        "query_type": [
+          33
+        ]
+      },
+      {
+        "server": "mofid-primary",
+        "domain_suffix": [
+          "emofid.com",
+          "mofid.dev",
+          "mofid.app",
+          "mofid.dc",
+          "mofidonline.com",
+          "easytrader.ir",
+          "mfid.ir"
+        ]
+      },
+      {
+        "server": "remote",
+        "clash_mode": "Global"
+      },
+      {
+        "server": "mofid-primary",
+        "clash_mode": "Direct"
+      },
+      {
+        "server": "block",
+        "rule_set": [
+          "geosite-category-ads-all"
+        ]
+      },
+      {
+        "server": "mofid-primary",
+        "domain_suffix": [
+          "ir",
+          "tsetmc.com"
+        ]
+      },
+      {
+        "server": "mofid-primary",
+        "rule_set": [
+          "geosite-ir"
+        ]
+      }
+    ],
+    "final": "remote"
+  },
+  "inbounds": [
+    {
+      "type": "tun",
+      "tag": "tun-in",
+      "interface_name": "singbox_tun",
+      "address": [
+        "172.18.0.1/30"
+      ],
+      "mtu": 9000,
+      "auto_route": true,
+      "strict_route": false,
+      "stack": "gvisor"
+    }
+  ],
+  "outbounds": [
+    {
+      "server": "127.0.0.1",
+      "server_port": 443,
+      "version": "5",
+      "type": "socks",
+      "tag": "proxy"
+    },
+    {
+      "type": "direct",
+      "tag": "direct"
+    }
+  ],
+  "route": {
+    "default_domain_resolver": {
+      "server": "local_local",
+      "strategy": ""
+    },
+    "auto_detect_interface": true,
+    "rules": [
+      {
+        "port": [
+          53
+        ],
+        "process_name": [
+          "v2ray.exe",
+          "xray.exe",
+          "mihomo-windows-amd64-v1.exe",
+          "mihomo-windows-amd64-compatible.exe",
+          "mihomo-windows-amd64.exe",
+          "mihomo-windows-arm64.exe",
+          "clash.exe",
+          "mihomo.exe",
+          "hysteria.exe",
+          "naive.exe",
+          "naiveproxy.exe",
+          "tuic-client.exe",
+          "tuic.exe",
+          "juicity-client.exe",
+          "juicity.exe",
+          "hysteria-windows-amd64.exe",
+          "hysteria-linux-amd64.exe",
+          "brook_windows_amd64.exe",
+          "brook_linux_amd64.exe",
+          "brook.exe",
+          "overtls-bin.exe",
+          "overtls.exe",
+          "shadowquic.exe",
+          "mieru.exe"
+        ],
+        "action": "hijack-dns"
+      },
+      {
+        "outbound": "direct",
+        "process_name": [
+          "v2ray.exe",
+          "xray.exe",
+          "mihomo-windows-amd64-v1.exe",
+          "mihomo-windows-amd64-compatible.exe",
+          "mihomo-windows-amd64.exe",
+          "mihomo-windows-arm64.exe",
+          "clash.exe",
+          "mihomo.exe",
+          "hysteria.exe",
+          "naive.exe",
+          "naiveproxy.exe",
+          "tuic-client.exe",
+          "tuic.exe",
+          "sing-box-client.exe",
+          "sing-box.exe",
+          "juicity-client.exe",
+          "juicity.exe",
+          "hysteria-windows-amd64.exe",
+          "hysteria-linux-amd64.exe",
+          "brook_windows_amd64.exe",
+          "brook_linux_amd64.exe",
+          "brook.exe",
+          "overtls-bin.exe",
+          "overtls.exe",
+          "shadowquic.exe",
+          "mieru.exe"
+        ]
+      },
+      {
+        "action": "sniff"
+      },
+      {
+        "protocol": [
+          "dns"
+        ],
+        "action": "hijack-dns"
+      },
+      {
+        "outbound": "direct",
+        "clash_mode": "Direct"
+      },
+      {
+        "outbound": "proxy",
+        "clash_mode": "Global"
+      },
+      {
+        "outbound": "proxy",
+        "domain_suffix": [
+          "claude.ai",
+          "claude.com",
+          "anthropic.com",
+          "claudeusercontent.com",
+          "cluade.ir",
+          "claude.ir"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "process_name": [
+          "OUTLOOK.EXE",
+          "outlook.exe",
+          "olk.exe",
+          "CiscoJabber.exe"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp"
+        ],
+        "port": [
+          30022
+        ],
+        "ip_cidr": [
+          "45.156.202.6/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp",
+          "udp"
+        ],
+        "port": [
+          53
+        ],
+        "ip_cidr": [
+          "10.1.8.11",
+          "10.1.8.12"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "domain_suffix": [
+          "emofid.com",
+          "mofid.dev",
+          "mofid.app",
+          "mofid.dc",
+          "mofidonline.com",
+          "easytrader.ir",
+          "mfid.ir",
+          "ir",
+          "tsetmc.com"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "rule_set": [
+          "geosite-ir"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "udp"
+        ],
+        "port": [
+          389
+        ],
+        "ip_cidr": [
+          "10.1.8.11/32",
+          "10.1.8.12/32",
+          "10.2.8.11/32",
+          "10.2.8.12/32",
+          "10.3.8.11/32",
+          "10.4.8.11/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp"
+        ],
+        "port": [
+          445
+        ],
+        "ip_cidr": [
+          "10.1.10.6/32",
+          "10.3.8.11/32",
+          "10.1.8.11/32",
+          "10.1.8.12/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp",
+          "udp"
+        ],
+        "port": [
+          88
+        ],
+        "ip_cidr": [
+          "10.1.8.11/32",
+          "10.1.8.12/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp"
+        ],
+        "port": [
+          389
+        ],
+        "ip_cidr": [
+          "10.1.8.11/32",
+          "10.1.8.12/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp",
+          "udp"
+        ],
+        "ip_cidr": [
+          "172.23.24.10/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp",
+          "udp"
+        ],
+        "ip_cidr": [
+          "10.1.14.1/32",
+          "10.1.14.2/32",
+          "10.1.14.11/32",
+          "10.1.14.21/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp"
+        ],
+        "port": [
+          1433
+        ],
+        "ip_cidr": [
+          "172.23.42.1/32"
+        ]
+      },
+      {
+        "outbound": "proxy",
+        "network": [
+          "tcp",
+          "udp"
+        ]
+      },
+      {
+        "action": "resolve",
+        "strategy": "ipv4_only"
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp"
+        ],
+        "port": [
+          30022
+        ],
+        "ip_cidr": [
+          "45.156.202.6/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp",
+          "udp"
+        ],
+        "port": [
+          53
+        ],
+        "ip_cidr": [
+          "10.1.8.11",
+          "10.1.8.12"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "udp"
+        ],
+        "port": [
+          389
+        ],
+        "ip_cidr": [
+          "10.1.8.11/32",
+          "10.1.8.12/32",
+          "10.2.8.11/32",
+          "10.2.8.12/32",
+          "10.3.8.11/32",
+          "10.4.8.11/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp"
+        ],
+        "port": [
+          445
+        ],
+        "ip_cidr": [
+          "10.1.10.6/32",
+          "10.3.8.11/32",
+          "10.1.8.11/32",
+          "10.1.8.12/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp",
+          "udp"
+        ],
+        "port": [
+          88
+        ],
+        "ip_cidr": [
+          "10.1.8.11/32",
+          "10.1.8.12/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp"
+        ],
+        "port": [
+          389
+        ],
+        "ip_cidr": [
+          "10.1.8.11/32",
+          "10.1.8.12/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp",
+          "udp"
+        ],
+        "ip_cidr": [
+          "172.23.24.10/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp",
+          "udp"
+        ],
+        "ip_cidr": [
+          "10.1.14.1/32",
+          "10.1.14.2/32",
+          "10.1.14.11/32",
+          "10.1.14.21/32"
+        ]
+      },
+      {
+        "outbound": "direct",
+        "network": [
+          "tcp"
+        ],
+        "port": [
+          1433
+        ],
+        "ip_cidr": [
+          "172.23.42.1/32"
+        ]
+      }
+    ],
+    "rule_set": [
+      {
+        "tag": "geosite-ir",
+        "type": "local",
+        "format": "binary",
+        "path": "D:\\Users\\o.rafiei\\Desktop\\v2rayN-windows-64\\v2rayN-windows-64\\bin\\srss\\geosite-ir.srs"
+      },
+      {
+        "tag": "geosite-category-ads-all",
+        "type": "local",
+        "format": "binary",
+        "path": "D:\\Users\\o.rafiei\\Desktop\\v2rayN-windows-64\\v2rayN-windows-64\\bin\\srss\\geosite-category-ads-all.srs"
+      }
+    ],
+    "final": "proxy"
+  },
+  "experimental": {
+    "cache_file": {
+      "enabled": true,
+      "path": "D:\\Users\\o.rafiei\\Desktop\\v2rayN-windows-64\\v2rayN-windows-64\\bin\\cache.db",
+      "store_fakeip": false
+    },
+    "clash_api": {
+      "external_controller": "127.0.0.1:449"
+    }
+  }
+}

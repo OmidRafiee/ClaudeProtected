@@ -1,0 +1,5 @@
+2026-11-11 13:52:53.7164-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-11-11 13:52:55.5516-INFO Setup Scheduled Tasks
+2026-11-11 13:53:00.9738-INFO OnClosing -> WindowClosing
+2026-11-11 13:53:29.5536-INFO AppExitAsync Begin
+2026-11-11 13:53:29.8062-INFO AppExitAsync End

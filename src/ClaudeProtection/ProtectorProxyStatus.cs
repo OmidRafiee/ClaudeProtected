@@ -8,6 +8,18 @@ using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 
+internal sealed class ProxyCheck
+{
+    internal readonly bool? Online;
+    internal readonly object Details;
+
+    internal ProxyCheck(int port, bool? online, string reason, object targets = null)
+    {
+        Online = online;
+        Details = new { port, online, reason, targets };
+    }
+}
+
 internal static class ProtectorProxyStatus
 {
     [DllImport("iphlpapi.dll")]
@@ -47,7 +59,7 @@ internal static class ProtectorProxyStatus
         return IsRunning("xray") || IsRunning("sing-box");
     }
 
-    internal static int FindWorkingPort(int configured)
+    internal static int FindWorkingPort(int configured, List<object> checks = null)
     {
         var candidates = new List<int>();
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -57,7 +69,11 @@ internal static class ProtectorProxyStatus
         AddPort(candidates, configured);
         AddPort(candidates, 10808);
         foreach (var port in candidates)
-            if (CheckProxy(port) == true) return port;
+        {
+            var check = CheckProxy(port);
+            if (checks != null) checks.Add(check.Details);
+            if (check.Online == true) return port;
+        }
         return 0;
     }
 
@@ -129,7 +145,7 @@ internal static class ProtectorProxyStatus
         return File.Exists(node) ? node : "node.exe";
     }
 
-    internal static bool? CheckProxy(int port)
+    internal static ProxyCheck CheckProxy(int port)
     {
         try
         {
@@ -144,16 +160,21 @@ internal static class ProtectorProxyStatus
                 using (var script = new StreamReader(Program.Resource("Worker")))
                     child.StandardInput.Write(script.ReadToEnd());
                 child.StandardInput.Close();
-                if (!child.WaitForExit(11500))
+                // Allow up to 5 seconds each for the process and listener checks, then 10 seconds for the probes.
+                if (!child.WaitForExit(22000))
                 {
                     try { child.Kill(); } catch (InvalidOperationException) { }
-                    return null;
+                    return new ProxyCheck(port, null, "checker_timeout");
                 }
                 var status = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(output.GetAwaiter().GetResult());
-                if (!status.ContainsKey("probeConclusive") || !Convert.ToBoolean(status["probeConclusive"])) return null;
-                return (string)status["vpn"] == "online";
+                bool conclusive = status.ContainsKey("probeConclusive") && Convert.ToBoolean(status["probeConclusive"]);
+                bool? online = conclusive ? (bool?)((string)status["vpn"] == "online") : null;
+                object reason, targets;
+                status.TryGetValue("reason", out reason);
+                status.TryGetValue("targets", out targets);
+                return new ProxyCheck(port, online, reason as string ?? "checker_result_incomplete", targets);
             }
         }
-        catch (Exception) { return null; }
+        catch (Exception) { return new ProxyCheck(port, null, "checker_error"); }
     }
 }

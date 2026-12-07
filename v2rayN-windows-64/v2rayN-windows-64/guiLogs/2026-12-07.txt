@@ -1,0 +1,11 @@
+2026-12-07 15:50:35.7613-INFO AppExitAsync Begin
+2026-12-07 15:50:36.0387-INFO AppExitAsync End
+2026-12-07 15:50:54.4009-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-07 15:50:55.8597-INFO Setup Scheduled Tasks
+2026-12-07 15:51:10.2588-INFO AppExitAsync Begin
+2026-12-07 15:51:10.4832-INFO AppExitAsync End
+2026-12-07 15:51:10.4873-INFO OnClosing -> ApplicationShutdown
+2026-12-07 15:51:10.4873-INFO AppExitAsync Begin
+2026-12-07 15:51:10.5964-INFO AppExitAsync End
+2026-12-07 15:51:11.4595-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-07 15:51:12.8694-INFO Setup Scheduled Tasks

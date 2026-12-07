@@ -1,0 +1,84 @@
+2026-12-01 12:12:46.4635-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 12:12:48.3310-INFO Setup Scheduled Tasks
+2026-12-01 12:12:59.6266-INFO AppExitAsync Begin
+2026-12-01 12:12:59.8309-INFO AppExitAsync End
+2026-12-01 12:12:59.8309-INFO OnClosing -> ApplicationShutdown
+2026-12-01 12:12:59.8309-INFO AppExitAsync Begin
+2026-12-01 12:12:59.9609-INFO AppExitAsync End
+2026-12-01 12:13:00.8960-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 12:13:02.9839-INFO Setup Scheduled Tasks
+2026-12-01 15:00:46.6817-INFO AppExitAsync Begin
+2026-12-01 15:00:46.9821-INFO AppExitAsync End
+2026-12-01 15:10:35.9257-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 15:10:37.5799-INFO Setup Scheduled Tasks
+2026-12-01 15:24:49.8617-INFO AppExitAsync Begin
+2026-12-01 15:24:50.0282-INFO AppExitAsync End
+2026-12-01 15:24:50.0282-INFO OnClosing -> ApplicationShutdown
+2026-12-01 15:24:50.0282-INFO AppExitAsync Begin
+2026-12-01 15:24:50.1138-INFO AppExitAsync End
+2026-12-01 15:24:50.8721-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 15:24:52.3431-INFO Setup Scheduled Tasks
+2026-12-01 15:32:42.5040-INFO AppExitAsync Begin
+2026-12-01 15:32:42.7902-INFO AppExitAsync End
+2026-12-01 15:32:55.8989-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 15:32:57.4222-INFO Setup Scheduled Tasks
+2026-12-01 15:35:45.8427-INFO AppExitAsync Begin
+2026-12-01 15:35:46.0174-INFO AppExitAsync End
+2026-12-01 15:35:50.6573-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 15:35:52.2406-INFO Setup Scheduled Tasks
+2026-12-01 15:37:10.1456-INFO AppExitAsync Begin
+2026-12-01 15:37:10.3285-INFO AppExitAsync End
+2026-12-01 15:37:10.3345-INFO OnClosing -> ApplicationShutdown
+2026-12-01 15:37:10.3345-INFO AppExitAsync Begin
+2026-12-01 15:37:10.4873-INFO AppExitAsync End
+2026-12-01 15:37:11.4472-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 15:37:13.0530-INFO Setup Scheduled Tasks
+2026-12-01 15:38:54.6537-INFO AppExitAsync Begin
+2026-12-01 15:38:54.8347-INFO AppExitAsync End
+2026-12-01 15:41:10.2804-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 15:41:11.8707-INFO Setup Scheduled Tasks
+2026-12-01 15:45:58.7349-INFO AppExitAsync Begin
+2026-12-01 15:45:58.9328-INFO AppExitAsync End
+2026-12-01 15:51:32.4622-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 15:51:33.9136-INFO Setup Scheduled Tasks
+2026-12-01 15:51:42.6511-INFO AppExitAsync Begin
+2026-12-01 15:51:42.8615-INFO AppExitAsync End
+2026-12-01 15:51:42.8615-INFO OnClosing -> ApplicationShutdown
+2026-12-01 15:51:42.8615-INFO AppExitAsync Begin
+2026-12-01 15:51:42.9948-INFO AppExitAsync End
+2026-12-01 15:51:43.6814-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayN-windows-64\v2rayN-windows-64\vMB.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 15:51:45.1985-INFO Setup Scheduled Tasks
+2026-12-01 16:09:48.9256-INFO AppExitAsync Begin
+2026-12-01 16:09:49.1056-INFO AppExitAsync End
+2026-12-01 16:10:29.7580-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayn-windows-64\v2rayn-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayn-windows-64\v2rayn-windows-64\vmb.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 16:10:32.2723-INFO Setup Scheduled Tasks
+2026-12-01 16:14:20.6464-DEBUG Utils,Format_BadBase64Char
+2026-12-01 16:14:20.6609-DEBUG    at System.Convert.FromBase64_ComputeResultLength(Char* inputPtr, Int32 inputLength)
+   at System.Convert.FromBase64CharPtr(Char* inputPtr, Int32 inputLength)
+   at System.Convert.FromBase64String(String s)
+   at ServiceLib.Common.Utils.Base64Decode(String plainText) in /home/runner/work/v2rayN/v2rayN/v2rayN/ServiceLib/Common/Utils.cs:line 129
+2026-12-01 16:18:10.6837-INFO AppExitAsync Begin
+2026-12-01 16:18:10.8690-INFO AppExitAsync End
+2026-12-01 16:18:33.2436-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayn-windows-64\v2rayn-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayn-windows-64\v2rayn-windows-64\vmb.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 16:18:35.4939-INFO Setup Scheduled Tasks
+2026-12-01 16:21:10.8720-INFO AppExitAsync Begin
+2026-12-01 16:21:11.0626-INFO AppExitAsync End
+2026-12-01 16:21:11.0683-INFO OnClosing -> ApplicationShutdown
+2026-12-01 16:21:11.0683-INFO AppExitAsync Begin
+2026-12-01 16:21:14.4607-INFO v2rayN start up | v2rayN - V7.16.9 - X64 | D:\Users\o.rafiei\Desktop\v2rayn-windows-64\v2rayn-windows-64\ | D:\Users\o.rafiei\Desktop\v2rayn-windows-64\v2rayn-windows-64\vmb.exe | Microsoft Windows NT 10.0.22631.0
+2026-12-01 16:21:17.5071-INFO Setup Scheduled Tasks
+2026-12-01 16:23:03.4042-DEBUG DownloadService,net_http_ssl_connection_failed
+2026-12-01 16:23:03.4264-DEBUG    at System.Net.Http.ConnectHelper.EstablishSslConnectionAsync(SslClientAuthenticationOptions sslOptions, HttpRequestMessage request, Boolean async, Stream stream, CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.ConnectAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.CreateHttp11ConnectionAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.AddHttp11ConnectionAsync(QueueItem queueItem)
+   at System.Threading.Tasks.TaskCompletionSourceWithCancellation`1.WaitWithCancellationAsync(CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.SendWithVersionDetectionAndRetryAsync(HttpRequestMessage request, Boolean async, Boolean doRequestAuth, CancellationToken cancellationToken)
+   at System.Net.Http.RedirectHandler.SendAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+   at System.Net.Http.HttpClient.GetStringAsyncCore(HttpRequestMessage request, CancellationToken cancellationToken)
+   at ServiceLib.Services.DownloadService.DownloadStringAsync(String url, Boolean blProxy, String userAgent, Int32 timeout) in /home/runner/work/v2rayN/v2rayN/v2rayN/ServiceLib/Services/DownloadService.cs:line 159
+2026-12-01 16:23:03.4278-ERROR System.IO.IOException: net_io_readfailure, An existing connection was forcibly closed by the remote host.
+2026-12-01 16:23:21.5635-DEBUG DownloadService,Arg_TimeoutException
+2026-12-01 16:23:21.5635-DEBUG    at ServiceLib.Helper.DownloaderHelper.DownloadStringAsync(IWebProxy webProxy, String url, String userAgent, Int32 timeout) in /home/runner/work/v2rayN/v2rayN/v2rayN/ServiceLib/Helper/DownloaderHelper.cs:line 48
+   at ServiceLib.Helper.DownloaderHelper.DownloadStringAsync(IWebProxy webProxy, String url, String userAgent, Int32 timeout) in /home/runner/work/v2rayN/v2rayN/v2rayN/ServiceLib/Helper/DownloaderHelper.cs:line 53
+   at ServiceLib.Services.DownloadService.DownloadStringViaDownloader(String url, Boolean blProxy, String userAgent, Int32 timeout) in /home/runner/work/v2rayN/v2rayN/v2rayN/ServiceLib/Services/DownloadService.cs:line 188

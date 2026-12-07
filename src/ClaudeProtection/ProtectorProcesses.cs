@@ -44,15 +44,15 @@ internal static class ProtectorProcesses
 
     internal static int Count()
     {
-        return Visit(false).Remaining;
+        return Visit(null).Remaining;
     }
 
-    internal static ClaudeCloseResult Close()
+    internal static ClaudeCloseResult Close(Action<int, string> beforeKill)
     {
-        return Visit(true);
+        return Visit(beforeKill);
     }
 
-    private static ClaudeCloseResult Visit(bool close)
+    private static ClaudeCloseResult Visit(Action<int, string> beforeKill)
     {
         int session;
         using (var current = Process.GetCurrentProcess()) session = current.SessionId;
@@ -64,10 +64,12 @@ internal static class ProtectorProcesses
                 bool selected = false;
                 try
                 {
-                    if (!IsClaudeName(process.ProcessName) || process.SessionId != session || process.SessionId == 0)
+                    string name = process.ProcessName;
+                    if (!IsClaudeName(name) || process.SessionId != session || process.SessionId == 0)
                         continue;
                     selected = true;
-                    if (!close) { result.Remaining++; continue; }
+                    if (beforeKill == null) { result.Remaining++; continue; }
+                    beforeKill(process.Id, name);
                     process.Kill();
                     if (process.WaitForExit(600)) result.Closed++;
                     else result.Remaining++;

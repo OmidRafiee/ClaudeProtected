@@ -1,0 +1,279 @@
+{
+  "log": {
+    "loglevel": "info"
+  },
+  "dns": {
+    "hosts": {
+      "geosite:category-ads-all": [
+        "127.0.0.1"
+      ],
+      "host.docker.internal": [
+        "10.1.115.29"
+      ],
+      "gateway.docker.internal": [
+        "10.1.115.29"
+      ],
+      "kubernetes.docker.internal": [
+        "127.0.0.1"
+      ]
+    },
+    "servers": [
+      {
+        "address": "10.1.8.11",
+        "domains": [
+          "domain:emofid.com",
+          "domain:mofid.dev",
+          "domain:mofid.app",
+          "domain:mofid.dc",
+          "domain:mofidonline.com",
+          "domain:easytrader.ir",
+          "domain:mfid.ir"
+        ],
+        "skipFallback": true,
+        "tag": "mofid-dns"
+      },
+      {
+        "address": "10.1.8.12",
+        "domains": [
+          "domain:emofid.com",
+          "domain:mofid.dev",
+          "domain:mofid.app",
+          "domain:mofid.dc",
+          "domain:mofidonline.com",
+          "domain:easytrader.ir",
+          "domain:mfid.ir"
+        ],
+        "skipFallback": true,
+        "tag": "mofid-dns",
+        "finalQuery": true
+      },
+      "9.9.9.10",
+      {
+        "address": "8.8.8.8",
+        "domains": [
+          "domain:ir",
+          "geosite:ir"
+        ],
+        "expectIPs": [
+          "geoip:ir"
+        ]
+      }
+    ]
+  },
+  "inbounds": [
+    {
+      "tag": "socks",
+      "port": 443,
+      "listen": "0.0.0.0",
+      "protocol": "mixed",
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls"
+        ],
+        "routeOnly": false
+      },
+      "settings": {
+        "auth": "noauth",
+        "udp": true,
+        "allowTransparent": false
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "proxy",
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "5.75.201.147",
+            "port": 443,
+            "users": [
+              {
+                "id": "a40b8021-149c-459f-a5f5-ecb661610f15",
+                "alterId": 0,
+                "email": "t@t.tt",
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "ws",
+        "security": "tls",
+        "tlsSettings": {
+          "allowInsecure": false,
+          "serverName": "behrangmohseni.com"
+        },
+        "wsSettings": {
+          "path": "/ray",
+          "host": "behrangmohseni.com",
+          "headers": {}
+        }
+      },
+      "mux": {
+        "enabled": false,
+        "concurrency": -1
+      }
+    },
+    {
+      "tag": "direct",
+      "protocol": "freedom",
+      "settings": {
+        "domainStrategy": "ForceIP",
+        "userLevel": 0
+      }
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole"
+    }
+  ],
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {
+        "type": "field",
+        "inboundTag": [
+          "api"
+        ],
+        "outboundTag": "api"
+      },
+      {
+        "type": "field",
+        "outboundTag": "proxy",
+        "domain": [
+          "domain:claude.ai",
+          "domain:claude.com",
+          "domain:anthropic.com",
+          "domain:claudeusercontent.com",
+          "domain:cluade.ir",
+          "domain:claude.ir"
+        ]
+      },
+      {
+        "type": "field",
+        "port": "30022",
+        "network": "tcp",
+        "outboundTag": "direct",
+        "ip": [
+          "45.156.202.6/32"
+        ]
+      },
+      {
+        "type": "field",
+        "port": "53",
+        "network": "tcp,udp",
+        "outboundTag": "direct",
+        "ip": [
+          "10.1.8.11",
+          "10.1.8.12"
+        ]
+      },
+      {
+        "type": "field",
+        "outboundTag": "direct",
+        "domain": [
+          "domain:emofid.com",
+          "domain:mofid.dev",
+          "domain:mofid.app",
+          "domain:mofid.dc",
+          "domain:mofidonline.com",
+          "domain:easytrader.ir",
+          "domain:mfid.ir",
+          "domain:ir",
+          "domain:tsetmc.com"
+        ]
+      },
+      {
+        "type": "field",
+        "outboundTag": "direct",
+        "domain": [
+          "geosite:ir"
+        ]
+      },
+      {
+        "type": "field",
+        "port": "389",
+        "network": "udp",
+        "outboundTag": "direct",
+        "ip": [
+          "10.1.8.11/32",
+          "10.1.8.12/32",
+          "10.2.8.11/32",
+          "10.2.8.12/32",
+          "10.3.8.11/32",
+          "10.4.8.11/32"
+        ]
+      },
+      {
+        "type": "field",
+        "port": "445",
+        "network": "tcp",
+        "outboundTag": "direct",
+        "ip": [
+          "10.1.10.6/32",
+          "10.3.8.11/32",
+          "10.1.8.11/32",
+          "10.1.8.12/32"
+        ]
+      },
+      {
+        "type": "field",
+        "port": "88",
+        "network": "tcp,udp",
+        "outboundTag": "direct",
+        "ip": [
+          "10.1.8.11/32",
+          "10.1.8.12/32"
+        ]
+      },
+      {
+        "type": "field",
+        "port": "389",
+        "network": "tcp",
+        "outboundTag": "direct",
+        "ip": [
+          "10.1.8.11/32",
+          "10.1.8.12/32"
+        ]
+      },
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "outboundTag": "direct",
+        "ip": [
+          "172.23.24.10/32"
+        ]
+      },
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "outboundTag": "direct",
+        "ip": [
+          "10.1.14.1/32",
+          "10.1.14.2/32",
+          "10.1.14.11/32",
+          "10.1.14.21/32"
+        ]
+      },
+      {
+        "type": "field",
+        "port": "1433",
+        "network": "tcp",
+        "outboundTag": "direct",
+        "ip": [
+          "172.23.42.1/32"
+        ]
+      },
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "outboundTag": "proxy"
+      }
+    ]
+  }
+}

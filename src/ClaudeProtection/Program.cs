@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Claude Protection")]
 [assembly: AssemblyDescription("Controls the local Claude proxy protection and connection monitor.")]
-[assembly: AssemblyVersion("7.0.9.0")]
+[assembly: AssemblyVersion("7.0.16.0")]
 
 internal static class Program
 {
@@ -90,7 +90,7 @@ internal sealed partial class GuardWindow : ThemeWindow
         var trayMenu = new ContextMenuStrip();
         trayMenu.Renderer = new ProtectorMenuRenderer();
         showItem = (ToolStripMenuItem)trayMenu.Items.Add("", null, delegate { ShowWindow(); });
-        closeClaudeItem = (ToolStripMenuItem)trayMenu.Items.Add("", null, async delegate { await CloseClaudeProcesses(false); });
+        closeClaudeItem = (ToolStripMenuItem)trayMenu.Items.Add("", null, async delegate { await CloseClaudeProcesses("manual_close"); });
         exitItem = (ToolStripMenuItem)trayMenu.Items.Add("", null, delegate { ExitApp(); });
         tray = new NotifyIcon {
             Text = "Claude Protector", Icon = ProtectionIcons.Tray, Visible = false, ContextMenuStrip = trayMenu

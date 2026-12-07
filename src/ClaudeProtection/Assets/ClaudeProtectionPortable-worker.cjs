@@ -67,43 +67,59 @@ async function listenerIsXray(all) {
     });
 }
 
-function probe({ host: probeHost, path, status: expectedStatus }) {
+const browserProbeTimeoutMs = 3500;
+const monitorProbeTimeoutMs = 10000;
+
+function probe({ host: probeHost, path, status: expectedStatus }, timeoutMs = browserProbeTimeoutMs) {
     return new Promise(resolve => {
+        const started = process.hrtime.bigint();
         const socket = net.createConnection(port, '127.0.0.1');
         let secure;
         let response = '';
-        const deadline = setTimeout(() => finish(false), 3500);
+        let stage = 'tcp';
+        let finished = false;
+        const deadline = setTimeout(() => finish('timeout'), timeoutMs);
 
-        function finish(ok) {
+        function finish(outcome, status = null, errorCode = null) {
+            if (finished) return;
+            finished = true;
             clearTimeout(deadline);
+            const durationMs = Math.round(Number(process.hrtime.bigint() - started) / 1e6);
             if (secure) secure.destroy();
             socket.destroy();
-            resolve(ok);
+            resolve({ host: probeHost, expectedStatus, outcome, durationMs, timeoutMs, stage, status, errorCode });
         }
 
-        socket.on('error', () => finish(false));
-        socket.on('close', () => finish(false));
+        socket.on('error', error => finish('error', null, error.code));
+        socket.on('close', () => finish('closed'));
         socket.once('connect', () => {
+            stage = 'connect';
             socket.write('CONNECT ' + probeHost + ':443 HTTP/1.1\r\nHost: ' + probeHost + ':443\r\n\r\n');
         });
         socket.on('data', function readTunnel(chunk) {
             response += chunk.toString('latin1');
             const split = response.indexOf('\r\n\r\n');
             if (split < 0 && response.length <= 8192) return;
-            if (split < 0 || !/^HTTP\/1\.[01] 200(?: |\r)/.test(response)) return finish(false);
+            if (split < 0 || !/^HTTP\/1\.[01] 200(?: |\r)/.test(response)) {
+                const match = /^HTTP\/1\.[01] (\d{3})(?: |\r)/.exec(response);
+                return finish(match ? 'unexpected_status' : 'invalid_response', match ? Number(match[1]) : null);
+            }
             socket.off('data', readTunnel);
             const remaining = response.slice(split + 4);
             if (remaining) socket.unshift(Buffer.from(remaining, 'latin1'));
+            stage = 'tls';
             secure = tls.connect({ socket, servername: probeHost, rejectUnauthorized: true }, () => {
+                stage = 'http';
                 secure.write('GET ' + path + ' HTTP/1.1\r\nHost: ' + probeHost + '\r\nConnection: close\r\n\r\n');
             });
-            secure.on('error', () => finish(false));
-            secure.on('close', () => finish(false));
+            secure.on('error', error => finish('error', null, error.code));
+            secure.on('close', () => finish('closed'));
             let status = '';
             secure.on('data', chunk => {
                 status += chunk.toString('latin1');
                 if (status.includes('\r\n') || status.length > 512) {
-                    finish(status.split(/\s+/, 2)[1] === String(expectedStatus));
+                    const code = status.split(/\s+/, 2)[1] || '';
+                    finish(code === String(expectedStatus) ? 'ok' : 'unexpected_status', /^\d{3}$/.test(code) ? Number(code) : null);
                 }
             });
         });
@@ -140,19 +156,28 @@ async function routesAreLoaded() {
 async function probeUpstream() {
     // When one test endpoint is unavailable, the other can still establish a working proxy.
     return Promise.any(probeTargets.map(target => probe(target).then(ok => {
-        if (!ok) throw new Error('Proxy test failed');
+        if (ok.outcome !== 'ok') throw new Error('Proxy test failed');
         return true;
     }))).catch(() => false);
 }
 
-async function health(force = false) {
+async function health(force = false, details = null) {
     if (!force && Date.now() - lastHealthyAt < 2000) return true;
     if (!lastHealthCheck) {
         lastHealthCheck = (async () => {
             try {
                 probeConclusive = false;
                 routingReady = await routesAreLoaded();
-                const upstream = await listenerIsXray(await processes()) && await probeUpstream();
+                const listener = await listenerIsXray(await processes());
+                let upstream = false;
+                if (listener && details) {
+                    // Closing a running session needs a more tolerant connectivity check than opening a browser tunnel.
+                    details.targets = await Promise.all(probeTargets.map(target => probe(target, monitorProbeTimeoutMs)));
+                    upstream = details.targets.some(target => target.outcome === 'ok');
+                } else if (listener) {
+                    upstream = await probeUpstream();
+                }
+                if (details) details.reason = !listener ? 'listener_unavailable' : upstream ? 'proxy_available' : 'all_targets_failed';
                 probeConclusive = true;
                 vpn = upstream ? 'online' : 'offline';
                 routingReady = await routesAreLoaded();
@@ -161,6 +186,7 @@ async function health(force = false) {
                 lastHealthyAt = ok ? lastHealthAt : 0;
                 return ok;
             } catch {
+                if (details) details.reason = 'checker_error';
                 lastHealthAt = Date.now();
                 lastHealthyAt = 0;
                 vpn = 'offline';
@@ -214,8 +240,9 @@ function accept(client) {
 
 async function main() {
     if (process.argv.includes('--check')) {
-        const ok = await health(true);
-        console.log(JSON.stringify({ vpn, routingReady, protectedProxyReady: ok, probeConclusive }));
+        const details = { reason: 'not_run', targets: probeTargets.map(({ host, status }) => ({ host, expectedStatus: status, outcome: 'not_run', durationMs: null })) };
+        const ok = await health(true, details);
+        console.log(JSON.stringify({ vpn, routingReady, protectedProxyReady: ok, probeConclusive, ...details }));
         process.exitCode = ok ? 0 : 1;
         return;
     }

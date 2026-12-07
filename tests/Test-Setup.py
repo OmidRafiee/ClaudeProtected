@@ -1,4 +1,5 @@
 from pathlib import Path
+import base64
 import json
 import os
 import sqlite3
@@ -21,8 +22,11 @@ def shell(script, *args, expected=0):
     cmd="& '"+str(script).replace("'","''")+"' "
     while args:
         token=args.pop(0)
-        if token=='-LocalDnsServers':
-            cmd+=" -LocalDnsServers @('"+args.pop(0)+"','"+args.pop(0)+"')"
+        if token in ('-LocalDnsServers', '-DirectDomainControllers', '-DirectLdapDiscoveryServers', '-DirectSmbServers'):
+            items=[]
+            while args and not args[0].startswith('-'):
+                items.append("'"+args.pop(0).replace("'","''")+"'")
+            cmd+=' '+token+' @('+','.join(items)+')'
         elif token.startswith('-'):
             cmd+=' '+token
         else:
@@ -64,18 +68,34 @@ def install(defaults):
 
 base,cf,vbs,gf,db,opts=create('exact')
 raw=(cf.read_bytes(),vbs.read_bytes(),gf.read_bytes(),baseline(db))
-print(install(opts))
+print(install(opts + ['-DirectGitSshAddress', '192.0.2.10', '-DirectGitSshPort', '2222',
+                      '-DirectDomainControllers', '192.0.2.11', '192.0.2.12',
+                      '-DirectLdapDiscoveryServers', '192.0.2.12', '198.51.100.11',
+                      '-DirectSmbServers', '198.51.100.12']))
 changes=json.loads((base/'journal/installation.json').read_text(encoding='utf-8-sig'))['Changes']
 assert {e['Kind'] for e in changes}=={'Startup','Database','GuiConfig','Claude','File'}
 with sqlite3.connect(db) as c:
     rules=json.loads(c.execute('SELECT RuleSet FROM RoutingItem').fetchone()[0])
-    assert len(rules)==6
+    assert len(rules)==11
     assert rules[0]['OutboundTag']=='proxy' and 'domain:claude.ai' in rules[0]['Domain']
     app_rule=rules[1]
     assert app_rule['OutboundTag']=='direct' and {'OUTLOOK.EXE','CiscoJabber.exe'}.issubset(app_rule['Process'])
     assert not any(key in app_rule for key in ('Network','Port','Ip','Domain','Protocol','InboundTag'))
     assert {'domain:ir','domain:internal.example'}.issubset({d for r in rules if r['OutboundTag']=='direct' for d in r.get('Domain',[])})
     assert next(r for r in rules if r.get('Port')=='53')['Ip']==["192.0.2.53","198.51.100.53"]
+    ssh_rule = {key: value for key, value in rules[-6].items() if key != 'Id'}
+    assert ssh_rule == {'Enabled': True, 'Remarks': 'Claude Protector - Git SSH direct',
+                        'OutboundTag': 'direct', 'Ip': ['192.0.2.10/32'], 'Port': '2222', 'Network': 'tcp'}
+    controllers = ['192.0.2.11/32', '192.0.2.12/32']
+    expected_domain_routes = [
+        ('88', 'tcp,udp', controllers),
+        ('389', 'tcp', controllers),
+        ('389', 'udp', controllers + ['198.51.100.11/32']),
+        ('445', 'tcp', controllers + ['198.51.100.12/32']),
+    ]
+    scoped_rules = rules[-5:-1]
+    assert [(r['Port'], r['Network'], r['Ip']) for r in scoped_rules] == expected_domain_routes
+    assert all(r['Enabled'] and r['OutboundTag'] == 'direct' and 'Process' not in r and 'Domain' not in r for r in scoped_rules)
     assert rules[-1]['OutboundTag']=='proxy'
     dx=json.loads(c.execute("SELECT NormalDNS FROM DNSItem WHERE Id='xray'").fetchone()[0])
     assert [s['address'] for s in dx['servers'][:2]]==["192.0.2.53","198.51.100.53"]
@@ -87,6 +107,30 @@ assert json.loads(cf.read_text())['env']['NO_PROXY']=='example.test'
 assert json.loads(gf.read_text())['TunModeItem']=={'EnableTun':True,'StrictRoute':False}
 assert (base/'programs/Claude Protection.lnk').is_file()
 assert (base/'app/Test-Claude-UDP443.cmd').is_file() and (base/'app/Register-Claude-QUIC-Rules.cmd').is_file()
+installed=base/'app'
+journal_file=base/'journal/installation.json'
+pending=base/'journal/upgrade.json'
+journal_before=journal_file.read_bytes()
+log=installed/'Data/claude-termination.jsonl'
+log.write_text('{"reason":"fixture"}\n',encoding='utf-8')
+before_update=(cf.read_bytes(),vbs.read_bytes(),gf.read_bytes(),baseline(db),log.read_bytes())
+old_binary=b'older installed program'
+partial_binary=b'interrupted program replacement'
+installed_app=installed/'ClaudeProtection.exe'
+installed_app.write_bytes(partial_binary)
+(installed/'JabberRoutes.ps1').unlink()
+pending.write_text(json.dumps({
+    'Root':str(installed), 'Token':json.loads(journal_before.decode('utf-8-sig'))['Token'],
+    'PreviousVersion':'7.0.14', 'Files':[{'Name':'ClaudeProtection.exe',
+        'Before':base64.b64encode(old_binary).decode(), 'After':base64.b64encode(partial_binary).decode()}]
+}),encoding='utf-8')
+assert 'Updated Claude Protection' in install(opts)
+assert installed_app.read_bytes()==(scripts/'ClaudeProtection.exe').read_bytes()
+assert (installed/'JabberRoutes.ps1').is_file() and not pending.exists()
+assert 'Updated Claude Protection' in install(opts)
+assert journal_file.read_bytes()==journal_before
+assert (cf.read_bytes(),vbs.read_bytes(),gf.read_bytes(),baseline(db),log.read_bytes())==before_update
+print('Interrupted upgrade recovered, then in-place reinstall preserved all settings and the original uninstall journal.')
 print(shell(scripts/'Test-Claude-UDP443.ps1','-SelfTest'))
 print(shell(scripts/'Setup.ps1','-Mode','Uninstall',*opts))
 assert (cf.read_bytes(),vbs.read_bytes(),gf.read_bytes(),baseline(db))==raw
@@ -96,6 +140,9 @@ print('Exact install/uninstall restoration verified.')
 
 base,cf,vbs,gf,db,opts=create('merge')
 install(opts)
+with sqlite3.connect(db) as c:
+    optional_rules = json.loads(c.execute('SELECT RuleSet FROM RoutingItem').fetchone()[0])
+    assert len(optional_rules) == 6 and not any(r.get('Remarks') == 'Claude Protector - Git SSH direct' for r in optional_rules)
 obj=json.loads(cf.read_text()); obj['theme']='new preference'; obj['env']['OTHER']='new'; cf.write_text(json.dumps(obj))
 obj=json.loads(gf.read_text()); obj['other']='changed'; gf.write_text(json.dumps(obj))
 shell(scripts/'Setup.ps1','-Mode','Uninstall',*opts)

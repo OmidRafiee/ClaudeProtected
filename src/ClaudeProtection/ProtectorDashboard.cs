@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Threading;
@@ -25,6 +26,8 @@ internal sealed partial class GuardWindow : ThemeWindow
     private int observedProxyPort;
     private int claudeCodePort;
     private int disconnectedSamples;
+    private object latestProxySample;
+    private object previousFailedProxySample;
     private bool processScanning;
     private bool processClosing;
     private DateTime scanAfter;
@@ -74,7 +77,7 @@ internal sealed partial class GuardWindow : ThemeWindow
         toggle.Click += async delegate {
             bool value = !enabled;
             SetEnabled(value);
-            if (!value) await CloseClaudeProcesses(false);
+            if (!value) await CloseClaudeProcesses("protection_disabled");
         };
         livePill=LabelAt(hero,"","",23,98,270,24,10,false,Tone.Muted,false);
 
@@ -102,7 +105,7 @@ internal sealed partial class GuardWindow : ThemeWindow
         closeClaude=ActionAt(activity,"بستن پردازش‌های Claude","Close Claude processes",Glyph.Close,19,170,192,37);
         Tooltip(closeClaude,"بستن همهٔ پردازش‌های شناسایی‌شدهٔ Claude در این نشست",
             "Close all detected Claude processes in this Windows session.");
-        closeClaude.Click += async delegate { await CloseClaudeProcesses(false); };
+        closeClaude.Click += async delegate { await CloseClaudeProcesses("manual_close"); };
         var quic=ActionAt(activity,"QUIC","QUIC",Glyph.Shield,221,170,104,37);
         Tooltip(quic,"محدود کردن QUIC برای Claude","Limit QUIC for Claude");
         quic.Click += delegate { using (var dialog=new QuicRuleDialog()) dialog.ShowDialog(this); };
@@ -118,6 +121,8 @@ internal sealed partial class GuardWindow : ThemeWindow
         restoreBrowser.Click += delegate { UpdateBrowserPolicy(true); };
 
         Rule(Stage,28,586,764);
+        string version=typeof(Program).Assembly.GetName().Version.ToString(3);
+        LabelAt(Stage,"نسخه \u200e"+version+"\u200e","Version "+version,28,599,180,24,10,false,Tone.Muted);
         timestamp=LabelAt(Stage,"","",376,599,416,24,10,false,Tone.Muted);
         PinRight(timestamp);
         note=LabelAt(Stage,"","",28,628,764,25,10,false,Tone.Muted);
@@ -220,21 +225,27 @@ internal sealed partial class GuardWindow : ThemeWindow
             bool tun = core && await Task.Run(() => ProtectorProxyStatus.HasActiveTunRoute());
             if (IsDisposed || exiting) return;
             observedTun = tun;
-            bool? proxy = core && canProbe ?
+            var checks = new List<object>();
+            var check = core && canProbe ?
                 await Task.Run(() => ProtectorProxyStatus.CheckProxy(port)) : null;
+            bool? proxy = check == null ? null : check.Online;
+            if (check != null) checks.Add(check.Details);
             if (IsDisposed || exiting) return;
             int observed = proxy==true ? port : 0;
             if (core && observed==0 && !explicitProxy && (Visible || enabled))
-                observed = await Task.Run(() => ProtectorProxyStatus.FindWorkingPort(port));
+                observed = await Task.Run(() => ProtectorProxyStatus.FindWorkingPort(port, checks));
             if (IsDisposed || exiting) return;
             observedProxyPort = observed;
             proxyObservedAt = DateTime.UtcNow;
             bool? connectivity = core ? (explicitProxy ? proxy : observed>0 ? true : tun ? null : proxy) : false;
-            await ApplyConnectionSample(connectivity);
+            string reason = !core ? "core_not_running" : connectivity == true ? "proxy_available" :
+                connectivity == false ? "proxy_offline" : "undetermined";
+            await ApplyConnectionSample(connectivity, new { at = DateTimeOffset.Now.ToString("o"), connectivity, reason, core, tun, port, explicitProxy, checks });
         }
         catch (Exception)
         {
             disconnectedSamples = 0;
+            previousFailedProxySample = null;
         }
         finally
         {
@@ -243,12 +254,14 @@ internal sealed partial class GuardWindow : ThemeWindow
         }
     }
 
-    private async Task ApplyConnectionSample(bool? online)
+    private async Task ApplyConnectionSample(bool? online, object sample)
     {
+        previousFailedProxySample = online == false && disconnectedSamples > 0 ? latestProxySample : null;
+        latestProxySample = sample;
         disconnectedSamples = online==false ? Math.Min(disconnectedSamples+1, 2) : 0;
         PaintMonitor();
         if (enabled && disconnectedSamples>=2 && claudeCount!=0)
-            await CloseClaudeProcesses(true);
+            await CloseClaudeProcesses("two_consecutive_offline_checks");
     }
 
     private async Task RefreshProcessCount()
@@ -270,15 +283,19 @@ internal sealed partial class GuardWindow : ThemeWindow
         }
     }
 
-    private async Task CloseClaudeProcesses(bool automatic)
+    private async Task CloseClaudeProcesses(string reason)
     {
+        bool automatic = reason == "two_consecutive_offline_checks";
         if (processClosing || (automatic && !enabled)) return;
         processClosing = true;
         closeClaude.Enabled = false;
         closeClaudeItem.Enabled = false;
         try
         {
-            var result = await Task.Run(() => ProtectorProcesses.Close());
+            var proxySample = latestProxySample;
+            var priorFailure = previousFailedProxySample;
+            var result = await Task.Run(() => ProtectorProcesses.Close((pid, name) =>
+                ProtectorDiagnostics.BeforeClaudeTermination(Program.DataFolder, reason, pid, name, proxySample, priorFailure)));
             if (IsDisposed || Disposing || exiting) return;
             claudeCount = result.Remaining;
             PaintMonitor();

@@ -8,11 +8,18 @@ param(
     [string]$V2RayHome,
     [int]$ProxyPort,
     [string[]]$DirectPrograms=@('OUTLOOK.EXE','outlook.exe','olk.exe','CiscoJabber.exe'),
+    [string]$DirectGitSshAddress,
+    [ValidateRange(1,65535)][int]$DirectGitSshPort=22,
+    [string[]]$DirectDomainControllers=@(),
+    [string[]]$DirectLdapDiscoveryServers=@(),
+    [string[]]$DirectSmbServers=@(),
+    [string[]]$DirectJabberHosts=@(),[string]$JabberGateway,
     [string[]]$LocalZones=@(),[string[]]$LocalDnsServers=@(),
     [switch]$SplitDns,[switch]$Tun,[switch]$Browser,[switch]$Quic,
     [switch]$NoStartup,[switch]$NoPrompts,[switch]$TestMode
 )
 $ErrorActionPreference='Stop'
+$setupVersion='7.0.16'
 $utf8=New-Object Text.UTF8Encoding($false)
 $InstallRoot=[IO.Path]::GetFullPath($InstallRoot)
 $StateRoot=[IO.Path]::GetFullPath($StateRoot)
@@ -20,6 +27,10 @@ $data=Join-Path $InstallRoot 'Data'
 $app=Join-Path $InstallRoot 'ClaudeProtection.exe'
 $marker=Join-Path $InstallRoot 'installed.mode'
 $stateFile=Join-Path $StateRoot 'installation.json'
+$upgradeFile=Join-Path $StateRoot 'upgrade.json'
+$payloadFiles=@('ClaudeProtection.exe','Setup.ps1','SetupNative.dll','JabberRoutes.ps1','Uninstall.cmd',
+    'Register-Claude-QUIC-Rules.cmd','Test-Claude-UDP443.cmd','Test-Claude-UDP443.ps1','README-fa.txt','v2rayN-Claude-Proxy-Rule.json')
+$jabberLedger=Join-Path $env:LOCALAPPDATA 'ClaudeProtectionJabberRoutes\routes.json'
 $arp='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ClaudeProtectionSetup'
 $programs=[Environment]::GetFolderPath('Programs')
 $zone=@($LocalZones)
@@ -193,6 +204,19 @@ function Db-Update($Entry,$Expected,$Desired) {
     return "UPDATE $($Entry.Table) SET $($new -join ',') WHERE Id=$(SQL $Entry.Id) AND $($conditions -join ' AND ');"
 }
 
+function Direct-IPv4Routes([string[]]$Addresses,[string]$Setting) {
+    foreach($entry in $Addresses){
+        $text=([string]$entry).Trim()
+        $ip=$null
+        if(![Net.IPAddress]::TryParse($text,[ref]$ip) -or
+           $ip.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork -or $ip.ToString() -cne $text -or
+           [Net.IPAddress]::IsLoopback($ip) -or $ip.GetAddressBytes()[0] -eq 0 -or $ip.GetAddressBytes()[0] -ge 224){
+            throw "$Setting requires unicast IPv4 addresses such as 192.0.2.10."
+        }
+        "$text/32"
+    }
+}
+
 function Setup-V2Ray {
     param([string]$HomePath,[string]$GuiPath)
     $db=Join-Path $HomePath 'guiConfigs\guiNDB.db'
@@ -212,6 +236,21 @@ function Setup-V2Ray {
     }
     if($SplitDns) {
         $prefix+=@([ordered]@{Id=[Guid]::NewGuid().ToString('N');Enabled=$true;Remarks='Claude Protector - Local DNS direct';OutboundTag='direct';Ip=$dnsIp;Port='53';Network='tcp,udp'})
+    }
+    if($DirectGitSshAddress) {
+        $prefix+=@([ordered]@{Id=[Guid]::NewGuid().ToString('N');Enabled=$true;Remarks='Claude Protector - Git SSH direct';OutboundTag='direct';Ip=$sshRoutes;Port=[string]$DirectGitSshPort;Network='tcp'})
+    }
+    $domainServices=@(
+        @{Name='Domain Kerberos';Ip=$controllerRoutes;Port='88';Network='tcp,udp'},
+        @{Name='Domain LDAP TCP';Ip=$controllerRoutes;Port='389';Network='tcp'},
+        @{Name='Domain LDAP discovery';Ip=@(($controllerRoutes+$ldapDiscoveryRoutes) | Select-Object -Unique);Port='389';Network='udp'},
+        @{Name='Domain SMB';Ip=@(($controllerRoutes+$smbRoutes) | Select-Object -Unique);Port='445';Network='tcp'}
+    )
+    foreach($service in $domainServices | Where-Object {$_.Ip.Count -gt 0}){
+        $prefix+=@([ordered]@{Id=[Guid]::NewGuid().ToString('N');Enabled=$true;Remarks="Claude Protector - $($service.Name) direct";OutboundTag='direct';Ip=$service.Ip;Port=$service.Port;Network=$service.Network})
+    }
+    if($jabberRoutes.Count){
+        $prefix+=@([ordered]@{Id=[Guid]::NewGuid().ToString('N');Enabled=$true;Remarks='Claude Protector - Jabber servers direct';OutboundTag='direct';Ip=$jabberRoutes;Network='tcp,udp'})
     }
     $rules=$prefix+@([ordered]@{Id=[Guid]::NewGuid().ToString('N');Enabled=$true;Remarks='Claude Protector - remaining TCP and UDP via proxy';OutboundTag='proxy';Network='tcp,udp'})
     $sqlChanges=@(Db-Set $db 'RoutingItem' $row[0] @('RuleSet','RuleNum') @($row[1],$row[2]) @((Json @($rules)),[string]$rules.Count))
@@ -327,6 +366,7 @@ function Restore-Claude($entry) {
 function Restore-Entry($entry) {
     switch($entry.Kind) {
         'Claude' { Restore-Claude $entry; return }
+        'JabberRoutes' { if(Test-Path -LiteralPath $jabberLedger){Elevated-JabberRoutes 'Remove'}; return }
         'GuiConfig' {
             $raw=Read-Raw $entry.Path
             if($raw -ceq $entry.Before){return}
@@ -408,6 +448,20 @@ function Elevated-Quic([string]$Action) {
     if($proc.ExitCode -ne 0){throw 'The elevated firewall operation did not complete.'}
 }
 
+function Elevated-JabberRoutes([string]$Action) {
+    if($TestMode){throw 'Use the isolated Jabber route fixture for route changes.'}
+    $scriptPath=Join-Path $PSScriptRoot 'JabberRoutes.ps1'
+    $request=[Convert]::ToBase64String($utf8.GetBytes((Json @{Action=$Action;Gateway=$JabberGateway;Prefixes=$jabberRoutes;Ledger=$jabberLedger})))
+    $priv=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    if($priv.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
+        & $scriptPath -Request $request
+        return
+    }
+    $arguments="-NoProfile -ExecutionPolicy Bypass -File ""$scriptPath"" -Request $request"
+    $proc=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $arguments -Verb RunAs -Wait -PassThru -WindowStyle Hidden
+    if($proc.ExitCode -ne 0){throw "The elevated Jabber route operation ($Action) did not complete."}
+}
+
 function Rollback {
     $problems=@()
     if(!$TestMode){
@@ -428,16 +482,108 @@ function Rollback {
     return $problems
 }
 
-function Remove-OwnedInstall {
+function Assert-OwnedInstall {
     if($script:journal.Root -ine $InstallRoot -or !(Test-Path -LiteralPath $marker) -or
        [IO.File]::ReadAllText($marker).Trim() -cne $script:journal.Token){throw 'Install folder identity check failed.'}
     $rootInfo=Get-Item -LiteralPath $InstallRoot -Force
     if($rootInfo.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Install directory is a link.'}
     $expectedRoot=[IO.Path]::GetFullPath($script:journal.Root)
     if($rootInfo.FullName -ine $expectedRoot){throw 'Install path resolved outside the recorded root.'}
-    foreach($file in @('ClaudeProtection.exe','Setup.ps1','SetupNative.dll','Uninstall.cmd','Register-Claude-QUIC-Rules.cmd',
-        'Test-Claude-UDP443.cmd','Test-Claude-UDP443.ps1','README-fa.txt','v2rayN-Claude-Proxy-Rule.json',
-        'Claude-UDP443-Traffic-Result.txt')){
+}
+
+function Stop-InstalledProtector {
+    $running=$false
+    if(!$TestMode){
+        foreach($p in @(Get-Process ClaudeProtection -ErrorAction SilentlyContinue)){
+            if($p.Path -and $p.Path -ieq $app){
+                $running=$true
+                Stop-Process -Id $p.Id
+                if(!$p.WaitForExit(4000)){throw 'Claude Protection is still running.'}
+            }
+        }
+    }
+    return $running
+}
+
+function Installed-PayloadPath([string]$Name) {
+    if($Name -cnotin $payloadFiles){throw "Unexpected Setup file: $Name"}
+    $path=Join-Path $InstallRoot $Name
+    $item=Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    if($item -and ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint))){
+        throw "Setup cannot replace a directory or link: $path"
+    }
+    return $path
+}
+
+function Restore-InterruptedUpgrade {
+    if(![IO.File]::Exists($upgradeFile)){return}
+    $pending=Read-Json $upgradeFile
+    if($pending.Token -cne $script:journal.Token -or $pending.Root -ine $InstallRoot){throw 'Upgrade backup belongs to a different installation.'}
+    foreach($file in $pending.Files){
+        $path=Installed-PayloadPath $file.Name
+        $current=Read-Raw $path
+        if($current -cne $file.Before -and $current -cne $file.After){throw "File changed after upgrade started: $path"}
+    }
+    foreach($file in $pending.Files){
+        $path=Installed-PayloadPath $file.Name
+        if((Read-Raw $path) -cne $file.Before){Write-Raw $path $file.Before}
+    }
+    if(!$TestMode){Set-ItemProperty -LiteralPath $arp -Name 'DisplayVersion' -Value $pending.PreviousVersion}
+    [IO.File]::Delete($upgradeFile)
+}
+
+function Update-OwnedInstall {
+    $script:journal=Read-Json $stateFile
+    Assert-OwnedInstall
+    $previousVersion=$null
+    if(!$TestMode){
+        $registered=Get-ItemProperty -LiteralPath $arp
+        if($registered.ProtectorToken -cne $script:journal.Token -or $registered.InstallLocation -ine $InstallRoot -or !$registered.DisplayVersion){
+            throw 'The Windows uninstall registration does not match this installation.'
+        }
+        $previousVersion=$registered.DisplayVersion
+    }
+    # Read the complete incoming package before closing the running app or touching installed files.
+    $incoming=@{}
+    foreach($name in $payloadFiles){
+        $incoming[$name]=Read-Raw (Join-Path $PSScriptRoot $name)
+        if($null -eq $incoming[$name]){throw "Setup package is missing $name."}
+    }
+    $running=Stop-InstalledProtector
+    try {
+        Restore-InterruptedUpgrade
+        if(!$TestMode){$previousVersion=Get-ItemPropertyValue -LiteralPath $arp -Name 'DisplayVersion'}
+        $files=@(foreach($name in $payloadFiles){
+            $before=Read-Raw (Installed-PayloadPath $name)
+            if($before -cne $incoming[$name]){[pscustomobject]@{Name=$name;Before=$before;After=$incoming[$name]}}
+        })
+        $backup=@{Root=$InstallRoot;Token=$script:journal.Token;PreviousVersion=$previousVersion;Files=$files}
+        Write-Raw $upgradeFile (Bytes-For (Json $backup))
+        try {
+            foreach($file in $files){
+                $path=Installed-PayloadPath $file.Name
+                if((Read-Raw $path) -cne $file.Before){throw "File changed during upgrade: $path"}
+                Write-Raw $path $file.After
+            }
+            if(!$TestMode){Set-ItemProperty -LiteralPath $arp -Name 'DisplayVersion' -Value $setupVersion}
+            [IO.File]::Delete($upgradeFile)
+        } catch {
+            Restore-InterruptedUpgrade
+            throw
+        }
+        Write-Host "Updated Claude Protection to $setupVersion in $InstallRoot. Existing settings were kept."
+    } finally {
+        if($running -and ![IO.File]::Exists($upgradeFile)){
+            try { Start-Process -FilePath $app -ArgumentList '--background' -WindowStyle Hidden }
+            catch { Write-Warning "Open Claude Protection again from Start: $($_.Exception.Message)" }
+        }
+    }
+}
+
+function Remove-OwnedInstall {
+    Assert-OwnedInstall
+    $expectedRoot=$InstallRoot
+    foreach($file in ($payloadFiles+@('Claude-UDP443-Traffic-Result.txt'))){
         $path=Join-Path $InstallRoot $file
         if(Test-Path -LiteralPath $path){Remove-Item -LiteralPath $path -Force}
     }
@@ -470,6 +616,16 @@ if($Mode -in @('Quic','QuicRemove')){
 
 $native=Join-Path $PSScriptRoot 'SetupNative.dll'
 $null=[Reflection.Assembly]::LoadFrom($native)
+if($InstallRoot -eq $StateRoot -or $StateRoot.StartsWith($InstallRoot.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){
+    throw 'The journal must be outside the install folder.'
+}
+$sha=[Security.Cryptography.SHA256]::Create()
+try { $lockId=[Convert]::ToBase64String($sha.ComputeHash($utf8.GetBytes($StateRoot.ToUpperInvariant()))).Replace('/','_').Replace('+','-') }
+finally { $sha.Dispose() }
+$setupLock=[Threading.Mutex]::new($false,"Local\ClaudeProtectionSetup-$lockId")
+try { $acquired=$setupLock.WaitOne(0) }
+catch [Threading.AbandonedMutexException] { $acquired=$true }
+if(!$acquired){throw 'Another Claude Protection setup or uninstall is running.'}
 if($Mode -eq 'Uninstall'){
     if(!(Test-Path -LiteralPath $stateFile)){throw 'No setup journal was found.'}
     $script:journal=Read-Json $stateFile
@@ -477,11 +633,9 @@ if($Mode -eq 'Uninstall'){
     if(!$TestMode -and $script:journal.V2RayHome -and (Get-Process v2rayN,vMB -ErrorAction SilentlyContinue)){
         throw 'Exit v2rayN before uninstalling so its routing and DNS settings can be restored safely.'
     }
-    if(!$TestMode){
-        foreach($p in @(Get-Process ClaudeProtection -ErrorAction SilentlyContinue)){
-            if($p.Path -and $p.Path -ieq $app){Stop-Process -Id $p.Id;$null=$p.WaitForExit(4000)}
-        }
-    }
+    Assert-OwnedInstall
+    $null=Stop-InstalledProtector
+    Restore-InterruptedUpgrade
     $issues=@(Rollback)
     if($issues.Count){throw ("Uninstall needs attention. The journal was kept: "+($issues -join ' | '))}
     Remove-OwnedInstall
@@ -489,14 +643,11 @@ if($Mode -eq 'Uninstall'){
     exit 0
 }
 
-if(Test-Path -LiteralPath $stateFile){throw 'An installation journal exists. Use Uninstall before reinstalling.'}
+if(Test-Path -LiteralPath $stateFile){Update-OwnedInstall;exit 0}
 if(Test-Path -LiteralPath $InstallRoot){throw 'The install folder already exists. Use another clean folder or uninstall first.'}
-if($InstallRoot -eq $StateRoot -or $StateRoot.StartsWith($InstallRoot.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){
-    throw 'The journal must be outside the install folder.'
-}
 if(!$V2RayHome -and !$TestMode){$V2RayHome=Default-V2RayHome}
 if(!$NoPrompts){
-    Write-Host 'Claude Protection Setup 7.0.9'
+    Write-Host "Claude Protection Setup $setupVersion"
     Write-Host 'This setup backs up the active routing profile and replaces its rules with the Iran/local-direct profile.'
     $candidate=Read-Host "v2rayN folder (Enter for detected: $V2RayHome; type skip to install UI only)"
     if($candidate -eq 'skip'){$V2RayHome=''}elseif($candidate){$V2RayHome=$candidate.Trim('"')}
@@ -512,6 +663,30 @@ if(!$NoPrompts){
         $programAnswer=Read-Host 'Direct apps in TUN (Enter for Outlook and Jabber; commas to customize; skip for none)'
         if($programAnswer -eq 'skip'){$DirectPrograms=@()}
         elseif($programAnswer){$DirectPrograms=@($programAnswer -split ','|ForEach-Object {$_.Trim()})}
+        $sshAddressHint=if($DirectGitSshAddress){$DirectGitSshAddress}else{'skip'}
+        $sshAnswer=Read-Host "Git SSH server IPv4 for direct routing (Enter for $sshAddressHint)"
+        if($sshAnswer -eq 'skip'){$DirectGitSshAddress=''}
+        elseif($sshAnswer){$DirectGitSshAddress=$sshAnswer}
+        if($DirectGitSshAddress){
+            $sshPortAnswer=Read-Host "Git SSH destination port (Enter for $DirectGitSshPort)"
+            if($sshPortAnswer){
+                $portNumber=0
+                if(![int]::TryParse($sshPortAnswer,[ref]$portNumber)){throw 'Git SSH port must be an integer from 1 to 65535.'}
+                $DirectGitSshPort=$portNumber
+            }
+        }
+        $controllerAnswer=Read-Host 'Optional domain controller IPv4 addresses (Kerberos, LDAP and SMB; comma-separated)'
+        if($controllerAnswer){$DirectDomainControllers=$controllerAnswer -split ','}
+        $ldapAnswer=Read-Host 'Optional additional LDAP discovery server IPv4 addresses (comma-separated)'
+        if($ldapAnswer){$DirectLdapDiscoveryServers=$ldapAnswer -split ','}
+        $smbAnswer=Read-Host 'Optional additional SMB server IPv4 addresses (comma-separated)'
+        if($smbAnswer){$DirectSmbServers=$smbAnswer -split ','}
+        $jabberAnswer=Read-Host 'Optional Jabber IPv4 addresses to bypass TUN persistently (comma-separated)'
+        if($jabberAnswer){$DirectJabberHosts=$jabberAnswer -split ','}
+        if($DirectJabberHosts.Count){
+            $gatewayAnswer=Read-Host "Company network IPv4 gateway (Enter to use $JabberGateway)"
+            if($gatewayAnswer){$JabberGateway=$gatewayAnswer.Trim()}
+        }
     }
     $Quic=Ask-Yes 'Add UDP/443 block rules for detected Claude applications' $true
     $Browser=Ask-Yes 'Apply browser policies that block Claude until the Protector proxy verifies its Xray routing'
@@ -544,6 +719,22 @@ foreach($directProgram in $DirectPrograms){
         throw 'Direct app entries must be executable names such as OUTLOOK.EXE.'
     }
 }
+$DirectGitSshAddress=([string]$DirectGitSshAddress).Trim()
+$sshRoutes=@()
+if($DirectGitSshAddress){
+    $sshRoutes=@(Direct-IPv4Routes @($DirectGitSshAddress) 'Git SSH direct routing')
+}
+$controllerRoutes=@(Direct-IPv4Routes $DirectDomainControllers 'Domain controllers' | Select-Object -Unique)
+$ldapDiscoveryRoutes=@(Direct-IPv4Routes $DirectLdapDiscoveryServers 'LDAP discovery servers' | Select-Object -Unique)
+$smbRoutes=@(Direct-IPv4Routes $DirectSmbServers 'SMB servers' | Select-Object -Unique)
+$jabberRoutes=@(Direct-IPv4Routes $DirectJabberHosts 'Jabber hosts' | Select-Object -Unique)
+if($jabberRoutes.Count){
+    if(!$V2RayHome -or !$JabberGateway){throw 'Jabber bypass requires a v2rayN profile and the company network gateway.'}
+    $JabberGateway=@(Direct-IPv4Routes @($JabberGateway) 'Jabber gateway')[0].Split('/')[0]
+}
+if(!$V2RayHome -and ($sshRoutes.Count -or $controllerRoutes.Count -or $ldapDiscoveryRoutes.Count -or $smbRoutes.Count)){
+    throw 'Direct service routing requires a v2rayN profile.'
+}
 $gui=$null
 if($V2RayHome){
     $V2RayHome=[IO.Path]::GetFullPath($V2RayHome)
@@ -572,8 +763,7 @@ Save-Journal
 try {
     $null=[IO.Directory]::CreateDirectory($data)
     [IO.File]::WriteAllText($marker,$script:journal.Token,$utf8)
-    foreach($file in @('ClaudeProtection.exe','Setup.ps1','SetupNative.dll','Uninstall.cmd','Register-Claude-QUIC-Rules.cmd',
-        'Test-Claude-UDP443.cmd','Test-Claude-UDP443.ps1','README-fa.txt','v2rayN-Claude-Proxy-Rule.json')){
+    foreach($file in $payloadFiles){
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $InstallRoot $file)
     }
     Install-StartMenuShortcut
@@ -595,6 +785,13 @@ try {
         [IO.File]::WriteAllText((Join-Path $data 'protection-state.txt'),'on',$utf8)
         [IO.File]::WriteAllText((Join-Path $data 'connection.json'),(Json @{XrayConfig=$core;XrayPort=$ProxyPort}),$utf8)
     }
+    if($jabberRoutes.Count){
+        $anotherJournal=Test-Path -LiteralPath $jabberLedger
+        $routeChange=[pscustomobject]@{Kind='JabberRoutes'}
+        if(!$anotherJournal){Register-Change $routeChange}
+        Elevated-JabberRoutes 'Apply'
+        if($anotherJournal){Register-Change $routeChange}
+    }
     $targets=@(Find-ClaudeExecutables)
     [IO.File]::WriteAllText((Join-Path $data 'quic-targets.json'),(Json @($targets)),$utf8)
     if($Quic){Elevated-Quic 'Quic'}
@@ -607,8 +804,9 @@ try {
         $null=New-Item -Path $arp -Force
         New-ItemProperty -LiteralPath $arp -Name 'ProtectorToken' -Value $script:journal.Token|Out-Null
         New-ItemProperty -LiteralPath $arp -Name 'DisplayName' -Value 'Claude Protection'|Out-Null
-        New-ItemProperty -LiteralPath $arp -Name 'DisplayVersion' -Value '7.0.9'|Out-Null
+        New-ItemProperty -LiteralPath $arp -Name 'DisplayVersion' -Value $setupVersion|Out-Null
         New-ItemProperty -LiteralPath $arp -Name 'InstallLocation' -Value $InstallRoot|Out-Null
+        New-ItemProperty -LiteralPath $arp -Name 'DisplayIcon' -Value ('"{0}",0' -f $app)|Out-Null
         $uninstaller=Join-Path $InstallRoot 'Uninstall.cmd'
         $uninstallCommand='"{0}" /d /c ""{1}""' -f $env:ComSpec,$uninstaller
         New-ItemProperty -LiteralPath $arp -Name 'UninstallString' -Value $uninstallCommand|Out-Null

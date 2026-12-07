@@ -43,6 +43,7 @@
     </Compile>
     <Compile Include="ProtectorProxyStatus.cs" />
     <Compile Include="ProtectorProcesses.cs" />
+    <Compile Include="ProtectorDiagnostics.cs" />
     <Compile Include="ProtectorQuicRules.cs" />
     <Compile Include="ProtectorDialogs.cs" />
     <Compile Include="ConnectionSettings.cs" />

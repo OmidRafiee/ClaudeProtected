@@ -23,7 +23,7 @@ $installer=Join-Path $root 'setup'
 $appSource=Join-Path $root 'src\ClaudeProtection'
 $version=[Reflection.AssemblyName]::GetAssemblyName($app).Version
 $short=$version.ToString(3)
-$names=@('Uninstall.cmd','Setup.ps1','Register-Claude-QUIC-Rules.cmd','Test-Claude-UDP443.cmd',
+$names=@('Uninstall.cmd','Setup.ps1','JabberRoutes.ps1','Register-Claude-QUIC-Rules.cmd','Test-Claude-UDP443.cmd',
     'Test-Claude-UDP443.ps1','v2rayN-Claude-Proxy-Rule.json')
 Copy-Item -LiteralPath $app -Destination $payload -Force
 foreach($file in $names){Copy-Item -LiteralPath (Join-Path $installer $file) -Destination $payload -Force}
