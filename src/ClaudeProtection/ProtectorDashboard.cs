@@ -161,6 +161,16 @@ internal sealed partial class GuardWindow : ThemeWindow
         return Preferences.English ? n.ToString(CultureInfo.InvariantCulture) : PersianNumber(n);
     }
 
+    private string CurrentVpnState
+    {
+        get
+        {
+            if (disconnectedSamples>=2) return "confirmed-offline";
+            bool observed = observedProxyPort>0 && DateTime.UtcNow-proxyObservedAt<TimeSpan.FromSeconds(26);
+            return observed || observedTun ? "online" : vpnState;
+        }
+    }
+
     private void PaintMonitor()
     {
         var p=Preferences.Colors;
@@ -171,7 +181,7 @@ internal sealed partial class GuardWindow : ThemeWindow
         timestamp.Text=lastSeen.HasValue ? T("آخرین دریافت وضعیت  ","Last updated  ") +
             (Preferences.English ? time : PersianText(time)) : T("در انتظار دریافت وضعیت","Waiting for status");
         bool observed = observedProxyPort > 0 && DateTime.UtcNow - proxyObservedAt < TimeSpan.FromSeconds(26);
-        switch (observed || observedTun ? "online" : disconnectedSamples>=2 ? "confirmed-offline" : vpnState)
+        switch (CurrentVpnState)
         {
             case "online":
                 Status(vpnValue,T("●  وصل","●  Connected"),Tone.Good); break;
@@ -182,6 +192,7 @@ internal sealed partial class GuardWindow : ThemeWindow
                     T("○  ناظر اجرا نشد · Node.js","○  Monitor failed · Node.js"),workerIssue==null ? Tone.Muted : Tone.Warn);
                 break;
         }
+        PaintStatusIcons();
         endpoint.Text=claudeCodePort==37863 ? (routeReady && vpnState=="online" ?
             T("ورودی محافظ آماده است","Protector proxy ready") :
             T("ورودی محافظ در دسترس نیست","Protector proxy unavailable")) :

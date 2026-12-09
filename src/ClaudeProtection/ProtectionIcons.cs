@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -16,51 +17,69 @@ internal static class ProtectionIcons
     internal static Icon Window { get { return (Active ? onWindow : offWindow).Value; } }
     internal static Icon Tray { get { return (Active ? onTray : offTray).Value; } }
     internal static Icon Emblem(bool active) { return (active ? onEmblem : offEmblem).Value; }
-    internal static readonly int TaskbarButtonCreated = RegisterWindowMessage("TaskbarButtonCreated");
-
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
-    private static extern int RegisterWindowMessage(string message);
-
-    internal static void UpdateTaskbar(IntPtr window, string description)
+    internal static void SetTaskbarIdentity(IntPtr window)
     {
-        object instance = null;
+        IPropertyStore properties = null;
         try
         {
-            instance = new TaskbarList();
-            var taskbar = (ITaskbarList3)instance;
-            taskbar.HrInit();
-            taskbar.SetOverlayIcon(window, Tray.Handle, description);
+            string icon = TaskbarIconPath();
+            Guid interfaceId = typeof(IPropertyStore).GUID;
+            Marshal.ThrowExceptionForHR(SHGetPropertyStoreForWindow(window, ref interfaceId, out properties));
+            SetTaskbarProperty(properties, 3, icon + ",0");
+            // Separate identities let Explorer cache each complete icon independently.
+            SetTaskbarProperty(properties, 5, Active ? "ClaudeProtection.Connected" : "ClaudeProtection.Inactive");
         }
         catch (COMException) { }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         finally
         {
-            if (instance != null) Marshal.ReleaseComObject(instance);
+            if (properties != null) Marshal.ReleaseComObject(properties);
         }
     }
 
-    [ComImport, Guid("56FDF344-FD6D-11D0-958A-006097C9A090")]
-    private class TaskbarList { }
-
-    // Include inherited slots and all ITaskbarList3 methods preceding SetOverlayIcon.
-    [ComImport, Guid("EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface ITaskbarList3
+    private static string TaskbarIconPath()
     {
-        void HrInit();
-        void AddTab(IntPtr window);
-        void DeleteTab(IntPtr window);
-        void ActivateTab(IntPtr window);
-        void SetActiveAlt(IntPtr window);
-        void MarkFullscreenWindow(IntPtr window, [MarshalAs(UnmanagedType.Bool)] bool fullscreen);
-        void SetProgressValue(IntPtr window, ulong completed, ulong total);
-        void SetProgressState(IntPtr window, uint state);
-        void RegisterTab(IntPtr tab, IntPtr owner);
-        void UnregisterTab(IntPtr tab);
-        void SetTabOrder(IntPtr tab, IntPtr before);
-        void SetTabActive(IntPtr tab, IntPtr owner, uint flags);
-        void ThumbBarAddButtons(IntPtr window, uint count, IntPtr buttons);
-        void ThumbBarUpdateButtons(IntPtr window, uint count, IntPtr buttons);
-        void ThumbBarSetImageList(IntPtr window, IntPtr images);
-        void SetOverlayIcon(IntPtr window, IntPtr icon, [MarshalAs(UnmanagedType.LPWStr)] string description);
+        string resource = Active ? "ProtectionOn" : "ProtectionOff";
+        string path = Path.Combine(Program.DataFolder, resource + ".ico");
+        if (File.Exists(path)) return path;
+
+        Directory.CreateDirectory(Program.DataFolder);
+        using (var source = Program.Resource(resource))
+        using (var target = File.Create(path))
+            source.CopyTo(target);
+        return path;
+    }
+
+    private static void SetTaskbarProperty(IPropertyStore store, uint id, string text)
+    {
+        var key = new PropertyKey { Format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = id };
+        var value = new PropertyValue { Type = 31, String = Marshal.StringToCoTaskMemUni(text) };
+        try { store.SetValue(ref key, ref value); }
+        finally { Marshal.FreeCoTaskMem(value.String); }
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack=4)]
+    private struct PropertyKey { internal Guid Format; internal uint Id; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropertyValue
+    {
+        internal ushort Type, Reserved1, Reserved2, Reserved3;
+        internal IntPtr String, Padding;
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern int SHGetPropertyStoreForWindow(IntPtr window, ref Guid interfaceId, out IPropertyStore store);
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore
+    {
+        void GetCount(out uint count);
+        void GetAt(uint index, out PropertyKey key);
+        void GetValue(ref PropertyKey key, out PropertyValue value);
+        void SetValue(ref PropertyKey key, ref PropertyValue value);
+        void Commit();
     }
 
     private static Icon Load(bool active,Size size)

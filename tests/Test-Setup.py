@@ -14,7 +14,7 @@ scratch.mkdir()
 seed_rules = [{"Id":"base-one","Enabled":True,"OutboundTag":"direct","Domain":["domain:example.test"]}]
 xray = {"hosts":{"internal.example":["203.0.113.8"],"other.test":["127.0.0.1"]}, "servers":["1.1.1.1"]}
 sing = {"servers":[{"type":"udp","tag":"remote","server":"1.1.1.1","detour":"proxy"}],"rules":[],"final":"remote"}
-gui_base = {"Inbound":[{"LocalPort":443,"Protocol":"socks"}],"TunModeItem":{"EnableTun":False,"StrictRoute":True},"other":"original"}
+gui_base = {"Inbound":[{"LocalPort":443,"Protocol":"socks"}],"TunModeItem":{"EnableTun":False,"StrictRoute":True},"SystemProxyItem":{"SystemProxyExceptions":"localhost;cdn.tsetmc.com"},"other":"original"}
 claude_base = {"theme":"before","env":{"HTTP_PROXY":"http://127.0.0.1:37863","HTTPS_PROXY":"http://127.0.0.1:37863","NO_PROXY":"example.test","KEEP":"unchanged"}}
 
 def shell(script, *args, expected=0):
@@ -81,7 +81,7 @@ with sqlite3.connect(db) as c:
     app_rule=rules[1]
     assert app_rule['OutboundTag']=='direct' and {'OUTLOOK.EXE','CiscoJabber.exe'}.issubset(app_rule['Process'])
     assert not any(key in app_rule for key in ('Network','Port','Ip','Domain','Protocol','InboundTag'))
-    assert {'domain:ir','domain:internal.example'}.issubset({d for r in rules if r['OutboundTag']=='direct' for d in r.get('Domain',[])})
+    assert {'domain:ir','domain:internal.example','domain:tsetmc.com'}.issubset({d for r in rules if r['OutboundTag']=='direct' for d in r.get('Domain',[])})
     assert next(r for r in rules if r.get('Port')=='53')['Ip']==["192.0.2.53","198.51.100.53"]
     ssh_rule = {key: value for key, value in rules[-6].items() if key != 'Id'}
     assert ssh_rule == {'Enabled': True, 'Remarks': 'Claude Protector - Git SSH direct',
@@ -103,8 +103,9 @@ with sqlite3.connect(db) as c:
     ds=json.loads(c.execute("SELECT TunDNS FROM DNSItem WHERE Id='sing'").fetchone()[0])
     assert ds['servers'][0]['server']=="192.0.2.53" and ds['rules'][0]['server'].endswith("secondary")
 assert json.loads(cf.read_text())['env']['HTTP_PROXY']=='http://127.0.0.1:443'
-assert json.loads(cf.read_text())['env']['NO_PROXY']=='example.test'
+assert json.loads(cf.read_text())['env']['NO_PROXY']=='example.test,tsetmc.com'
 assert json.loads(gf.read_text())['TunModeItem']=={'EnableTun':True,'StrictRoute':False}
+assert json.loads(gf.read_text())['SystemProxyItem']['SystemProxyExceptions']=='localhost;cdn.tsetmc.com;www.tsetmc.com;old.tsetmc.com'
 assert (base/'programs/Claude Protection.lnk').is_file()
 assert (base/'app/Test-Claude-UDP443.cmd').is_file() and (base/'app/Register-Claude-QUIC-Rules.cmd').is_file()
 installed=base/'app'

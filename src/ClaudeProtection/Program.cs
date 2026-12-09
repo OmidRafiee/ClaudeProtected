@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Claude Protection")]
 [assembly: AssemblyDescription("Controls the local Claude proxy protection and connection monitor.")]
-[assembly: AssemblyVersion("7.0.18.0")]
+[assembly: AssemblyVersion("7.0.20.0")]
 
 internal static class Program
 {
@@ -81,7 +81,6 @@ internal sealed partial class GuardWindow : ThemeWindow
     private bool polling;
     private bool exiting;
     private bool disposedResources;
-    private bool taskbarReady;
 
     internal GuardWindow(EventWaitHandle showSignal)
         : base("محافظ Claude", "Claude Protector", 820, 672, 778, 502, false)
@@ -171,12 +170,7 @@ internal sealed partial class GuardWindow : ThemeWindow
 
     private void PaintEnabled()
     {
-        ProtectionIcons.Active = enabled;
-        Icon = ProtectionIcons.Window;
-        UpdateTaskbarIcon();
-        brandMark.Active = enabled;
-        brandMark.AccessibleName = enabled ? T("محافظ روشن است", "Protection is on") : T("محافظ خاموش است", "Protection is off");
-        if (tray != null) tray.Icon = ProtectionIcons.Tray;
+        PaintStatusIcons();
         var p = Preferences.Colors;
         guardValue.Text = enabled ? T("روشن است", "Protection is on") : T("خاموش است", "Protection is off");
         guardValue.ForeColor = enabled ? p.HeroGood : p.HeroInk;
@@ -184,8 +178,6 @@ internal sealed partial class GuardWindow : ThemeWindow
         toggle.Selected = enabled;
         toggle.AccessibleDescription = guardValue.Text;
         toggle.Invalidate();
-        if (tray != null)
-            tray.Text = enabled ? T("محافظ Claude روشن است", "Claude protection is on") : T("محافظ Claude خاموش است", "Claude protection is off");
         heroCaption.Text = enabled ? T("آمادهٔ واکنش در زمان قطع اتصال", "Ready to respond to connection loss") :
             T("بستن خودکار پردازش‌ها متوقف است", "Automatic process shutdown is paused");
         heroCaption.ForeColor = p.HeroMuted;
@@ -194,27 +186,32 @@ internal sealed partial class GuardWindow : ThemeWindow
             T("بستن خودکار متوقف است. دکمهٔ بستن پردازش‌ها در دسترس است.", "Automatic closing is paused. You can still close Claude processes.");
     }
 
-    private void UpdateTaskbarIcon()
+    private void PaintStatusIcons()
     {
-        if (taskbarReady && IsHandleCreated && Visible)
-            ProtectionIcons.UpdateTaskbar(Handle, enabled ? T("محافظ روشن است", "Protection is on") :
-                T("محافظ خاموش است", "Protection is off"));
-    }
-
-    protected override void WndProc(ref Message message)
-    {
-        base.WndProc(ref message);
-        if (message.Msg == ProtectionIcons.TaskbarButtonCreated)
+        bool active = enabled && CurrentVpnState == "online";
+        if (ProtectionIcons.Active != active)
         {
-            taskbarReady = true;
-            UpdateTaskbarIcon();
+            ProtectionIcons.Active = active;
+            Icon = ProtectionIcons.Window;
+            // Re-register the window with Explorer so the taskbar refreshes its full icon.
+            if (IsHandleCreated) RecreateHandle();
+        }
+        brandMark.Active = active;
+        string status = active ? T("محافظ روشن و متصل است", "Protection is on and connected") :
+            enabled ? T("اتصال محافظ برقرار نیست", "Protection is not connected") :
+                T("محافظ خاموش است", "Protection is off");
+        brandMark.AccessibleName = status;
+        if (tray != null)
+        {
+            if (tray.Icon != ProtectionIcons.Tray) tray.Icon = ProtectionIcons.Tray;
+            if (tray.Text != status) tray.Text = status;
         }
     }
 
-    protected override void OnHandleDestroyed(EventArgs e)
+    protected override void OnHandleCreated(EventArgs e)
     {
-        taskbarReady = false;
-        base.OnHandleDestroyed(e);
+        base.OnHandleCreated(e);
+        ProtectionIcons.SetTaskbarIdentity(Handle);
     }
 
     private void SetEnabled(bool value)

@@ -19,7 +19,7 @@ param(
     [switch]$NoStartup,[switch]$NoPrompts,[switch]$TestMode
 )
 $ErrorActionPreference='Stop'
-$setupVersion='7.0.18'
+$setupVersion='7.0.20'
 $utf8=New-Object Text.UTF8Encoding($false)
 $InstallRoot=[IO.Path]::GetFullPath($InstallRoot)
 $StateRoot=[IO.Path]::GetFullPath($StateRoot)
@@ -35,6 +35,8 @@ $arp='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ClaudeProtection
 $programs=[Environment]::GetFolderPath('Programs')
 $zone=@($LocalZones)
 $dnsIp=@($LocalDnsServers)
+$tsetmcDomain='tsetmc.com'
+$tsetmcHosts=@('www.tsetmc.com','old.tsetmc.com','cdn.tsetmc.com')
 if(!$ClaudeSettingsPath) {
     $cloudRoot=$env:CLAUDE_CONFIG_DIR
     if(!$cloudRoot){$cloudRoot=Join-Path $env:USERPROFILE '.claude'}
@@ -217,6 +219,13 @@ function Direct-IPv4Routes([string[]]$Addresses,[string]$Setting) {
     }
 }
 
+function Append-ProxyExceptions([string]$Current,[string]$Separator,[string[]]$Hosts) {
+    $present=@($Current -split [regex]::Escape($Separator) | ForEach-Object {$_.Trim()})
+    $missing=@($Hosts|Where-Object {$_ -notin $present})
+    if(!$missing.Count -or '*' -in $present){return $Current}
+    (@($Current.TrimEnd([char]$Separator)|Where-Object {$_})+$missing) -join $Separator
+}
+
 function Setup-V2Ray {
     param([string]$HomePath,[string]$GuiPath)
     $db=Join-Path $HomePath 'guiConfigs\guiNDB.db'
@@ -224,7 +233,7 @@ function Setup-V2Ray {
     if($active.Count -ne 1){throw 'Expected exactly one active v2rayN routing profile.'}
     $row=$active[0].Values
     $claudeDomains=@('claude.ai','claude.com','anthropic.com','claudeusercontent.com','cluade.ir','claude.ir')|ForEach-Object {'domain:'+$_}
-    $directDomains=@($zone+@('ir','tsetmc.com')|ForEach-Object {'domain:'+$_})
+    $directDomains=@($zone+@('ir',$tsetmcDomain)|ForEach-Object {'domain:'+$_})
     $prefix=@(
         [ordered]@{Id=[Guid]::NewGuid().ToString('N');Enabled=$true;Remarks='Claude Protector - Claude via proxy';OutboundTag='proxy';Domain=$claudeDomains},
         [ordered]@{Id=[Guid]::NewGuid().ToString('N');Enabled=$true;Remarks='Claude Protector - Iran and local domains direct';OutboundTag='direct';Domain=$directDomains},
@@ -306,14 +315,19 @@ function Setup-V2Ray {
     }
     $sqlChanges=@($sqlChanges|Where-Object {$_})
     if($sqlChanges.Count){[SetupNative]::Apply($db,[string[]]$sqlChanges)}
+    $guiObject=Read-Json $GuiPath
+    $systemProxy=Property $guiObject 'SystemProxyItem'
+    $exceptions=Property $systemProxy 'SystemProxyExceptions'
+    $mergedExceptions=Append-ProxyExceptions $exceptions ';' $tsetmcHosts
+    $changeExceptions=$systemProxy -is [pscustomobject] -and $exceptions -cne $mergedExceptions
+    if($changeExceptions){Put $systemProxy 'SystemProxyExceptions' $mergedExceptions}
     if($Tun){
-        $guiObject=Read-Json $GuiPath
         $tunSettings=Property $guiObject 'TunModeItem'
         if(!$tunSettings){throw 'This v2rayN version has no supported TUN settings object.'}
         Put $tunSettings 'EnableTun' $true
         Put $tunSettings 'StrictRoute' $false
-        Set-OwnedFile $GuiPath (Bytes-For (Json $guiObject)) 'GuiConfig'
     }
+    if($Tun -or $changeExceptions){Set-OwnedFile $GuiPath (Bytes-For (Json $guiObject)) 'GuiConfig'}
 }
 
 function Set-ClaudeProxy([int]$Port) {
@@ -327,7 +341,10 @@ function Set-ClaudeProxy([int]$Port) {
     if($claudeEnv -isnot [pscustomobject]){throw 'Claude Code env setting is not a JSON object.'}
     $proxy="http://127.0.0.1:$Port"
     $desired=[ordered]@{HTTP_PROXY=$proxy;HTTPS_PROXY=$proxy}
-    if(!$claudeEnv.PSObject.Properties['NO_PROXY']){$desired.NO_PROXY='localhost,127.0.0.1,::1'}
+    $noProxy=if($claudeEnv.PSObject.Properties['NO_PROXY']){[string]$claudeEnv.NO_PROXY}else{'localhost,127.0.0.1,::1'}
+    if(('.'+$tsetmcDomain) -notin @($noProxy -split ','|ForEach-Object {$_.Trim()})){
+        $desired.NO_PROXY=Append-ProxyExceptions $noProxy ',' @($tsetmcDomain)
+    }
     $edits=@()
     foreach($key in $desired.Keys){
         $entry=$claudeEnv.PSObject.Properties[$key]
@@ -375,13 +392,20 @@ function Restore-Entry($entry) {
             $now=Read-Json $entry.Path
             $was=ConvertFrom-Json -InputObject ($utf8.GetString([Convert]::FromBase64String($entry.Before)).TrimStart([char]0xfeff))
             $installed=ConvertFrom-Json -InputObject $utf8.GetString([Convert]::FromBase64String($entry.After))
-            foreach($key in @('EnableTun','StrictRoute')){
-                $current=Property $now.TunModeItem $key
-                $previous=Property $was.TunModeItem $key
-                if($current -eq $previous){continue}
-                if($current -ne (Property $installed.TunModeItem $key)){throw 'TUN settings were edited after installation.'}
-                if($was.TunModeItem.PSObject.Properties[$key]){Put $now.TunModeItem $key $previous}
-                else{$now.TunModeItem.PSObject.Properties.Remove($key)}
+            $owned=@{TunModeItem=@('EnableTun','StrictRoute');SystemProxyItem=@('SystemProxyExceptions')}
+            foreach($section in $owned.Keys){
+                $currentSection=Property $now $section
+                $previousSection=Property $was $section
+                $installedSection=Property $installed $section
+                foreach($key in $owned[$section]){
+                    $previous=Property $previousSection $key
+                    $installedValue=Property $installedSection $key
+                    $current=Property $currentSection $key
+                    if($previous -ceq $installedValue -or $current -ceq $previous){continue}
+                    if($current -cne $installedValue){throw "v2rayN setting $key was edited after installation."}
+                    if($previousSection.PSObject.Properties[$key]){Put $currentSection $key $previous}
+                    else{$currentSection.PSObject.Properties.Remove($key)}
+                }
             }
             Write-Raw $entry.Path (Bytes-For (Json $now))
             return
