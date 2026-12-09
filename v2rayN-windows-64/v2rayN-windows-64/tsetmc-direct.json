@@ -1,0 +1,8 @@
+[
+  {
+    "remarks": "TSETMC direct",
+    "outboundTag": "direct",
+    "enabled": true,
+    "domain": ["domain:tsetmc.com"]
+  }
+]
