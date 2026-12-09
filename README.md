@@ -1,6 +1,6 @@
 # Claude Protection
 
-Windows companion for v2rayN and local Claude Code sessions. It shows proxy status, detected Claude processes, and the public IPv4 and country of the tested proxy and direct routes. The shield is green while protection is enabled and red while it is disabled. The UI supports Persian RTL and English LTR.
+Windows companion for v2rayN and local Claude Code sessions. It shows proxy status, detected Claude processes, and the public IPv4 and country of the tested proxy and direct routes. The shield is green while protection is enabled and red while it is disabled. The UI supports Persian RTL and English LTR. The route details also show the Windows time zone and its current UTC offset.
 
 [راهنمای فارسی](docs/README-fa.md) · [Routing and verification](docs/routing.md)
 
@@ -8,7 +8,7 @@ Windows companion for v2rayN and local Claude Code sessions. It shows proxy stat
 
 ## Install
 
-1. Download [ClaudeProtection Setup 7.0.16](releases/ClaudeProtection-Setup-7.0.16.exe). The installer is unsigned.
+1. Download [ClaudeProtection Setup 7.0.18](releases/ClaudeProtection-Setup-7.0.18.exe). The installer is unsigned.
 2. Install or provide v2rayN with a working Xray profile and local HTTP/Mixed listener. Node.js 22+ is required for the local monitor and IPv4 probes.
 3. Exit v2rayN before changing its profile. Double-click the setup executable as your normal Windows user and follow the prompts in the setup window. The optional firewall changes request administrator approval.
 4. Restart v2rayN and start a fresh Claude Code session. Open the graphical Claude Protection app from Start. Windows lists it under **Settings → Apps → Installed apps** for the user who installed it.

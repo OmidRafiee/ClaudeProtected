@@ -149,7 +149,7 @@ internal sealed class RouteIpDialog : ThemeWindow
     private readonly Label explanation;
     private readonly int configuredPort;
 
-    internal RouteIpDialog(int configuredPort=10808) : base("IP و کشور مسیرها","IP and network routes",784,448,684,414,true)
+    internal RouteIpDialog(int configuredPort=10808) : base("IP و کشور مسیرها","IP and network routes",784,486,684,452,true)
     {
         this.configuredPort=configuredPort;
         Mark(Stage,Glyph.Globe,704,23,48).Anchor=AnchorStyles.Top|AnchorStyles.Right;
@@ -164,11 +164,22 @@ internal sealed class RouteIpDialog : ThemeWindow
         direct=AddRoute(28,"مسیر مستقیم ایران و شبکهٔ داخلی","Direct route for Iran and local networks");
         Stage.SizeChanged+=delegate { LayoutRoutes(); };
         Load+=delegate { LayoutRoutes(); };
-        Rule(Stage,28,361,728);
-        refresh=ActionAt(Stage,"بررسی دوباره","Check again",Glyph.Refresh,566,379,190,43,ActionStyle.Primary);
+        var systemTimeZone=LabelAt(Stage,"","",28,348,728,29,11,false,Tone.Muted);
+        systemTimeZone.Anchor=title.Anchor;
+        Action updateSystemTimeZone=delegate {
+            TimeZoneInfo zone=TimeZoneInfo.Local;
+            TimeSpan offset=zone.GetUtcOffset(DateTime.UtcNow);
+            string sign=offset<TimeSpan.Zero ? "-" : "+";
+            string utc="UTC"+sign+offset.Duration().ToString(@"hh\:mm",CultureInfo.InvariantCulture);
+            string value=zone.Id+" ("+utc+")";
+            systemTimeZone.Text=T("منطقهٔ زمانی ویندوز  \u200e"+value+"\u200e","Windows time zone  "+value);
+        };
+        AddStyle(updateSystemTimeZone);
+        Rule(Stage,28,399,728);
+        refresh=ActionAt(Stage,"بررسی دوباره","Check again",Glyph.Refresh,566,417,190,43,ActionStyle.Primary);
         refresh.Anchor=AnchorStyles.Top|AnchorStyles.Right;
-        refresh.Click+=async delegate { await UpdateRoutes(); };
-        var close=ActionAt(Stage,"بستن","Close",Glyph.Close,431,379,123,43);
+        refresh.Click+=async delegate { updateSystemTimeZone(); await UpdateRoutes(); };
+        var close=ActionAt(Stage,"بستن","Close",Glyph.Close,431,417,123,43);
         close.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         close.DialogResult=DialogResult.Cancel;
         CancelButton=close;

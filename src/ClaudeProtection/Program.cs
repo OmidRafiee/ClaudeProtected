@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Claude Protection")]
 [assembly: AssemblyDescription("Controls the local Claude proxy protection and connection monitor.")]
-[assembly: AssemblyVersion("7.0.16.0")]
+[assembly: AssemblyVersion("7.0.18.0")]
 
 internal static class Program
 {
@@ -81,6 +81,7 @@ internal sealed partial class GuardWindow : ThemeWindow
     private bool polling;
     private bool exiting;
     private bool disposedResources;
+    private bool taskbarReady;
 
     internal GuardWindow(EventWaitHandle showSignal)
         : base("محافظ Claude", "Claude Protector", 820, 672, 778, 502, false)
@@ -172,6 +173,7 @@ internal sealed partial class GuardWindow : ThemeWindow
     {
         ProtectionIcons.Active = enabled;
         Icon = ProtectionIcons.Window;
+        UpdateTaskbarIcon();
         brandMark.Active = enabled;
         brandMark.AccessibleName = enabled ? T("محافظ روشن است", "Protection is on") : T("محافظ خاموش است", "Protection is off");
         if (tray != null) tray.Icon = ProtectionIcons.Tray;
@@ -190,6 +192,29 @@ internal sealed partial class GuardWindow : ThemeWindow
         note.Text = enabled ? T("با بستن پنجره، محافظ در کنار ساعت ویندوز به کار ادامه می‌دهد.",
             "Closing this window keeps the protector running in the notification area.") :
             T("بستن خودکار متوقف است. دکمهٔ بستن پردازش‌ها در دسترس است.", "Automatic closing is paused. You can still close Claude processes.");
+    }
+
+    private void UpdateTaskbarIcon()
+    {
+        if (taskbarReady && IsHandleCreated && Visible)
+            ProtectionIcons.UpdateTaskbar(Handle, enabled ? T("محافظ روشن است", "Protection is on") :
+                T("محافظ خاموش است", "Protection is off"));
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        base.WndProc(ref message);
+        if (message.Msg == ProtectionIcons.TaskbarButtonCreated)
+        {
+            taskbarReady = true;
+            UpdateTaskbarIcon();
+        }
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        taskbarReady = false;
+        base.OnHandleDestroyed(e);
     }
 
     private void SetEnabled(bool value)
