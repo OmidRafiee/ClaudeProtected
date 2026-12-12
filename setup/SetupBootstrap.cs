@@ -5,13 +5,13 @@ using System.IO.Compression;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Claude Protection Setup")]
-[assembly: AssemblyVersion("7.0.20.0")]
+[assembly: AssemblyVersion("7.0.21.0")]
 
 internal static class Bootstrap
 {
     private static int Main(string[] args)
     {
-        if(args.Length>0 && args[0]=="--version"){Console.WriteLine("7.0.20");return 0;}
+        if(args.Length>0 && args[0]=="--version"){Console.WriteLine("7.0.21");return 0;}
         bool inspect=args.Length==1 && args[0]=="--verify-payload";
         string basePath=Path.GetFullPath(Path.GetTempPath());
         string directory=Path.Combine(basePath,"ClaudeProtectionSetup-"+Guid.NewGuid().ToString("N"));

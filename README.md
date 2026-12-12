@@ -10,7 +10,7 @@ The shield in the window, taskbar, and notification area is green when protectio
 
 ## Install
 
-1. Download [ClaudeProtection Setup 7.0.20](releases/ClaudeProtection-Setup-7.0.20.exe). The installer is unsigned.
+1. Download [ClaudeProtection Setup 7.0.21](releases/ClaudeProtection-Setup-7.0.21.exe). The installer is unsigned.
 2. Prepare v2rayN with your own working Xray profile and local HTTP/Mixed listener. Install Node.js 22 or newer for proxy monitoring and IP tests.
 3. To configure routing, exit v2rayN completely from the notification area. Run Setup as your normal Windows user and choose the v2rayN folder and local proxy port. Setup backs up the active routing profile, then replaces its rules with the Iran/local-direct policy. Enter `skip` at the v2rayN folder prompt for an app-only installation. Optional firewall rules and persistent Jabber routes request administrator approval.
 4. Restart v2rayN and open a fresh Claude Code session to load the proxy settings. Open **Claude Protection** from Start. Windows lists the app under **Settings → Apps → Installed apps** for the user who installed it.

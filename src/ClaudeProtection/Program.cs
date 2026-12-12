@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Claude Protection")]
 [assembly: AssemblyDescription("Controls the local Claude proxy protection and connection monitor.")]
-[assembly: AssemblyVersion("7.0.20.0")]
+[assembly: AssemblyVersion("7.0.21.0")]
 
 internal static class Program
 {

@@ -18,6 +18,8 @@ const gatePort = 37863;
 const tunnels = new Set();
 let lastHealthCheck;
 let lastHealthyAt = 0;
+let lastHealthyListener;
+let verifiedListener;
 let lastHealthAt = 0;
 let vpn = 'checking';
 let probeConclusive = false;
@@ -50,21 +52,30 @@ const execute = (file, args) => exec(file, args, { windowsHide: true, timeout: 5
 
 async function processes() {
     const script = '(Get-Process -Name ' + processNames.join(',') +
-        ' -ErrorAction SilentlyContinue | Select-Object ProcessName,Id,SessionId | ConvertTo-Json -Compress)';
+        ' -ErrorAction SilentlyContinue | Select-Object ProcessName,Id,SessionId,' +
+        '@{Name="Started";Expression={if($_.ProcessName -eq "xray" -and $_.StartTime){$_.StartTime.ToUniversalTime().Ticks.ToString()}}} ' +
+        '| ConvertTo-Json -Compress)';
     const { stdout } = await execute(powershell, ['-NoProfile', '-NonInteractive', '-Command', script]);
     return [JSON.parse(stdout || '[]')].flat().filter(Boolean);
 }
 
-async function listenerIsXray(all) {
-    if (!all.some(p => ['v2rayn', 'vmb'].includes(p.ProcessName.toLowerCase()))) return false;
-    if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
-    const xrayIds = new Set(all.filter(p => p.ProcessName.toLowerCase() === 'xray').map(p => p.Id));
-    if (!xrayIds.size) return false;
+async function findXrayListener(all) {
+    if (!all.some(p => ['v2rayn', 'vmb'].includes(p.ProcessName.toLowerCase()))) return null;
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+    const xrayProcesses = new Map(all.filter(p => p.ProcessName.toLowerCase() === 'xray').map(p => [p.Id, p]));
+    if (!xrayProcesses.size) return null;
     const { stdout } = await execute(require('node:path').win32.join(systemFolder, 'netstat.exe'), ['-ano']);
-    return stdout.split(/\r?\n/).some(line => {
+    for (const line of stdout.split(/\r?\n/)) {
         const match = /^\s*TCP\s+(?:0\.0\.0\.0|127\.0\.0\.1|\[::\]):(\d+)\s+(?:0\.0\.0\.0|\[::\]):0\s+\S+\s+(\d+)\s*$/.exec(line);
-        return match && Number(match[1]) === port && xrayIds.has(Number(match[2]));
-    });
+        if (match && Number(match[1]) === port && xrayProcesses.has(Number(match[2]))) {
+            return xrayProcesses.get(Number(match[2]));
+        }
+    }
+    return null;
+}
+
+function listenerIdentity(listener) {
+    return listener && /^\d+$/.test(listener.Started || '') ? `${listener.Id}:${listener.Started}` : null;
 }
 
 const browserProbeTimeoutMs = 3500;
@@ -132,10 +143,23 @@ function claudeInUserSession(process) {
         claudeNames.some(name => name.toLowerCase() === process.ProcessName.toLowerCase());
 }
 
-async function routesAreLoaded() {
-    if (!configPath) return false;
+async function routesAreLoaded(listener) {
+    const identity = listenerIdentity(listener);
+    if (!identity || verifiedListener !== identity) verifiedListener = null;
+    if (!listener || !configPath) return false;
+
+    let raw;
     try {
-        const raw = await fs.readFile(configPath, 'utf8');
+        raw = await fs.readFile(configPath, 'utf8');
+    } catch (error) {
+        // The core retains the loaded file in memory. Never reuse proof across a core restart.
+        if (error.code === 'ENOENT') return identity !== null && verifiedListener === identity;
+        verifiedListener = null;
+        return false;
+    }
+
+    verifiedListener = null;
+    try {
         const config = JSON.parse(raw.replace(/^\uFEFF/, ''));
         const rules = config.routing.rules;
         if (!Array.isArray(rules)) return false;
@@ -147,7 +171,12 @@ async function routesAreLoaded() {
             (rule.network && rule.network !== 'tcp,udp')) return false;
         const earlierUnconditionalRule = rules.slice(0, candidate).some(before =>
             !before.inboundTag && !before.ip && !before.port && (!before.network || before.network === 'tcp,udp'));
-        return !earlierUnconditionalRule && protectedDomains.every(domain => rule.domain.includes('domain:' + domain));
+        const valid = !earlierUnconditionalRule && protectedDomains.every(domain => rule.domain.includes('domain:' + domain));
+        const services = config.api?.services || [];
+        if (valid && !services.some(service => ['RoutingService', 'HandlerService'].includes(service))) {
+            verifiedListener = identity;
+        }
+        return valid;
     } catch {
         return false;
     }
@@ -162,33 +191,37 @@ async function probeUpstream() {
 }
 
 async function health(force = false, details = null) {
-    if (!force && Date.now() - lastHealthyAt < 2000) return true;
     if (!lastHealthCheck) {
         lastHealthCheck = (async () => {
             try {
                 probeConclusive = false;
-                routingReady = await routesAreLoaded();
-                const listener = await listenerIsXray(await processes());
+                const listener = await findXrayListener(await processes());
+                const identity = listenerIdentity(listener);
+                routingReady = await routesAreLoaded(listener);
                 let upstream = false;
                 if (listener && details) {
                     // Closing a running session needs a more tolerant connectivity check than opening a browser tunnel.
                     details.targets = await Promise.all(probeTargets.map(target => probe(target, monitorProbeTimeoutMs)));
                     upstream = details.targets.some(target => target.outcome === 'ok');
                 } else if (listener) {
-                    upstream = await probeUpstream();
+                    upstream = !force && identity && identity === lastHealthyListener && Date.now() - lastHealthyAt < 2000
+                        ? true : await probeUpstream();
                 }
                 if (details) details.reason = !listener ? 'listener_unavailable' : upstream ? 'proxy_available' : 'all_targets_failed';
                 probeConclusive = true;
                 vpn = upstream ? 'online' : 'offline';
-                routingReady = await routesAreLoaded();
+                routingReady = await routesAreLoaded(listener);
                 lastHealthAt = Date.now();
                 const ok = upstream && routingReady;
                 lastHealthyAt = ok ? lastHealthAt : 0;
+                lastHealthyListener = ok ? identity : null;
                 return ok;
             } catch {
                 if (details) details.reason = 'checker_error';
                 lastHealthAt = Date.now();
                 lastHealthyAt = 0;
+                verifiedListener = null;
+                routingReady = false;
                 vpn = 'offline';
                 return false;
             }
