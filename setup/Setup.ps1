@@ -19,7 +19,7 @@ param(
     [switch]$NoStartup,[switch]$NoPrompts,[switch]$TestMode
 )
 $ErrorActionPreference='Stop'
-$setupVersion='7.0.21'
+$setupVersion='7.0.22'
 $utf8=New-Object Text.UTF8Encoding($false)
 $InstallRoot=[IO.Path]::GetFullPath($InstallRoot)
 $StateRoot=[IO.Path]::GetFullPath($StateRoot)

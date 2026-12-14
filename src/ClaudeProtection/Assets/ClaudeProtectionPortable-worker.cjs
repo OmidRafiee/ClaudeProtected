@@ -19,13 +19,15 @@ const tunnels = new Set();
 let lastHealthCheck;
 let lastHealthyAt = 0;
 let lastHealthyListener;
-let verifiedListener;
+let verifiedRoute;
 let lastHealthAt = 0;
 let vpn = 'checking';
 let probeConclusive = false;
 let routingReady = false;
 let claudeCount = 0;
 const stateFile = process.env.CLAUDE_GUARD_STATE_FILE;
+const { win32: windowsPath } = require('node:path');
+const verificationFile = stateFile && windowsPath.join(windowsPath.dirname(stateFile), 'verified-xray-route.json');
 const guardSession = Number(process.env.CLAUDE_GUARD_SESSION);
 const ownerPid = Number(process.env.CLAUDE_GUARD_OWNER);
 
@@ -145,40 +147,73 @@ function claudeInUserSession(process) {
 
 async function routesAreLoaded(listener) {
     const identity = listenerIdentity(listener);
-    if (!identity || verifiedListener !== identity) verifiedListener = null;
     if (!listener || !configPath) return false;
+    const proof = identity && JSON.stringify({ listener: identity, configPath, port });
 
-    let raw;
+    let file;
     try {
-        raw = await fs.readFile(configPath, 'utf8');
+        file = await fs.open(configPath, 'r');
     } catch (error) {
-        // The core retains the loaded file in memory. Never reuse proof across a core restart.
-        if (error.code === 'ENOENT') return identity !== null && verifiedListener === identity;
-        verifiedListener = null;
+        if (error.code === 'ENOENT') return proof !== null && (await readRouteProof()) === proof;
+        await storeRouteProof(null);
         return false;
     }
 
-    verifiedListener = null;
+    let valid = false;
+    let canSaveProof = false;
     try {
+        const raw = await file.readFile('utf8');
         const config = JSON.parse(raw.replace(/^\uFEFF/, ''));
-        const rules = config.routing.rules;
-        if (!Array.isArray(rules)) return false;
-        const candidate = rules.findIndex(rule => Array.isArray(rule.domain));
-        if (candidate < 0) return false;
-        const rule = rules[candidate];
-        if (rule.outboundTag !== 'proxy' || rule.inboundTag || rule.ip || rule.port ||
-            rule.source || rule.protocol || rule.user || rule.attrs ||
-            (rule.network && rule.network !== 'tcp,udp')) return false;
-        const earlierUnconditionalRule = rules.slice(0, candidate).some(before =>
-            !before.inboundTag && !before.ip && !before.port && (!before.network || before.network === 'tcp,udp'));
-        const valid = !earlierUnconditionalRule && protectedDomains.every(domain => rule.domain.includes('domain:' + domain));
-        const services = config.api?.services || [];
-        if (valid && !services.some(service => ['RoutingService', 'HandlerService'].includes(service))) {
-            verifiedListener = identity;
-        }
-        return valid;
+        valid = hasProtectedRoute(config.routing.rules);
+        const { mtimeNs } = await file.stat({ bigint: true });
+        // A file written after this core started cannot prove its startup routing.
+        const epochTicks = 621355968000000000n;
+        const existedAtStart = identity && mtimeNs / 100n + epochTicks <= BigInt(listener.Started);
+        canSaveProof = valid && existedAtStart &&
+            !(config.api?.services || []).some(service => ['RoutingService', 'HandlerService'].includes(service));
     } catch {
-        return false;
+        valid = false;
+    } finally {
+        await file.close();
+    }
+    await storeRouteProof(canSaveProof ? proof : null);
+    return valid;
+}
+
+function hasProtectedRoute(rules) {
+    if (!Array.isArray(rules)) return false;
+    const candidate = rules.findIndex(rule => Array.isArray(rule.domain));
+    if (candidate < 0) return false;
+    const rule = rules[candidate];
+    if (rule.outboundTag !== 'proxy' || rule.inboundTag || rule.ip || rule.port ||
+        rule.source || rule.protocol || rule.user || rule.attrs ||
+        (rule.network && rule.network !== 'tcp,udp')) return false;
+    const earlierUnconditionalRule = rules.slice(0, candidate).some(before =>
+        !before.inboundTag && !before.ip && !before.port && (!before.network || before.network === 'tcp,udp'));
+    return !earlierUnconditionalRule && protectedDomains.every(domain => rule.domain.includes('domain:' + domain));
+}
+
+async function readRouteProof() {
+    if (verifiedRoute === undefined) {
+        verifiedRoute = verificationFile ? await fs.readFile(verificationFile, 'utf8').catch(() => null) : null;
+    }
+    return verifiedRoute;
+}
+
+async function storeRouteProof(proof) {
+    if ((await readRouteProof()) === proof) return;
+    verifiedRoute = proof;
+    if (!verificationFile) return;
+    try {
+        if (proof === null) {
+            await fs.rm(verificationFile, { force: true });
+        } else {
+            const pending = verificationFile + '.tmp';
+            await fs.writeFile(pending, proof, 'utf8');
+            await fs.rename(pending, verificationFile);
+        }
+    } catch {
+        // A cache I/O error must not interrupt a route verified from the live file.
     }
 }
 
@@ -220,7 +255,6 @@ async function health(force = false, details = null) {
                 if (details) details.reason = 'checker_error';
                 lastHealthAt = Date.now();
                 lastHealthyAt = 0;
-                verifiedListener = null;
                 routingReady = false;
                 vpn = 'offline';
                 return false;
